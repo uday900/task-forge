@@ -1,6 +1,7 @@
 ﻿import { Link } from 'react-router-dom';
 import Avatar from './Avatar';
 import { useTasks } from '../context/TaskContext';
+import { isMemberOnLeave } from '../utils/leaveUtils';
 
 export default function Sidebar() {
   const { state, currentWorkspace, dispatch } = useTasks();
@@ -8,6 +9,12 @@ export default function Sidebar() {
   const user = state.user;
   const team = currentWorkspace?.team || [];
   const teamEnabled = currentWorkspace?.teamEnabled;
+  const teamWithTaskCounts = team
+    .map((member) => ({
+      ...member,
+      taskCount: tasks.filter((task) => task.assignedTo === member.id && !task.completed).length,
+    }))
+    .sort((a, b) => b.taskCount - a.taskCount);
 
   const importantCount = tasks.filter(
     (task) => (task.priority === 'high' || task.priority === 'urgent') && !task.completed
@@ -63,15 +70,18 @@ export default function Sidebar() {
               {team.length === 0 && (
                 <p className="text-sm text-slate-400">No team members yet.</p>
               )}
-              {team.map((member) => {
-                const count = tasks.filter((task) => task.assignedTo === member.id && !task.completed).length;
+              {teamWithTaskCounts.map((member) => {
+                const onLeave = isMemberOnLeave(member);
                 return (
                   <div key={member.id} className="flex justify-between items-center">
                     <div className="flex items-center gap-3">
                       <Avatar name={member.name} />
-                      <span>{member.name}</span>
+                      <div>
+                        <span className={onLeave ? 'text-rose-400' : ''}>{member.name}</span>
+                        {onLeave && <div className="text-xs font-medium text-rose-400">On leave</div>}
+                      </div>
                     </div>
-                    <span>{count}</span>
+                    <span>{member.taskCount}</span>
                   </div>
                 );
               })}

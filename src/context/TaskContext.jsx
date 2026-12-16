@@ -22,6 +22,7 @@ const initialState = {
   // user: { id: "self", name: "Uday Kiran", email: "uday@darla.com" },
   user: null,
   selectedWorkspaceId: "default",
+  theme: "dark",
   showTaskModal: false,
   selectedTaskId: null,
   editingTaskId: null,
@@ -66,6 +67,12 @@ function taskReducer(state, action) {
   };
 
   switch (action.type) {
+    case "SET_THEME":
+      return {
+        ...state,
+        theme: action.payload,
+      };
+
     case "SET_USER":
       return {
         ...state,
@@ -100,7 +107,7 @@ function taskReducer(state, action) {
         workspaces: updateWorkspace((workspace) => ({
           ...workspace,
           tasks: workspace.tasks.map((task) =>
-            task.id === action.payload.id ? action.payload : task
+            task.id === action.payload.id ? { ...task, ...action.payload } : task
           ),
         })),
       };
@@ -130,7 +137,29 @@ function taskReducer(state, action) {
           ...workspace,
           tasks: workspace.tasks.map((task) =>
             task.id === action.payload
-              ? { ...task, completed: !task.completed }
+              ? {
+                  ...task,
+                  completed: !task.completed,
+                  onHold: false,
+                  onHoldSince: null,
+                }
+              : task
+          ),
+        })),
+      };
+
+    case "TOGGLE_TASK_HOLD":
+      return {
+        ...state,
+        workspaces: updateWorkspace((workspace) => ({
+          ...workspace,
+          tasks: workspace.tasks.map((task) =>
+            task.id === action.payload && !task.completed
+              ? {
+                  ...task,
+                  onHold: !task.onHold,
+                  onHoldSince: task.onHold ? null : new Date().toISOString(),
+                }
               : task
           ),
         })),

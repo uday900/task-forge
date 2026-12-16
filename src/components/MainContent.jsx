@@ -4,6 +4,7 @@ import TaskCard from './TaskCard';
 import TaskForm from './TaskForm';
 import TaskDetails from './TaskDetails';
 import { useTasks, getOverdueDays } from '../context/TaskContext';
+import { isMemberOnLeave } from '../utils/leaveUtils';
 
 export default function MainContent() {
 
@@ -15,6 +16,7 @@ export default function MainContent() {
   const [showCompleted, setShowCompleted] = useState(false);
   const [showOverdue, setShowOverdue] = useState(true);
   const [showUpcoming, setShowUpcoming] = useState(true);
+  const [showOnHold, setShowOnHold] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
 
   const showTaskModal = state.showTaskModal;
@@ -50,13 +52,14 @@ export default function MainContent() {
   });
 
   const overdueTasks = sortedTasks.filter(
-    (task) => task.dueDate && new Date(task.dueDate) < now && !task.completed
+    (task) => task.dueDate && new Date(task.dueDate) < now && !task.completed && !task.onHold
   );
 
   const upcomingTasks = sortedTasks.filter(
-    (task) => !task.completed && (!task.dueDate || new Date(task.dueDate) >= now)
+    (task) => !task.completed && !task.onHold && (!task.dueDate || new Date(task.dueDate) >= now)
   );
 
+  const onHoldTasks = sortedTasks.filter((task) => !task.completed && task.onHold);
   const completedTasks = sortedTasks.filter((task) => task.completed);
 
   const toggleAssigneeFilter = (assigneeId) => {
@@ -108,6 +111,17 @@ export default function MainContent() {
             >
               Settings
             </Link>
+            <button
+              type="button"
+              onClick={() => dispatch({
+                type: 'SET_THEME',
+                payload: state.theme === 'light' ? 'dark' : 'light',
+              })}
+              aria-label={`Switch to ${state.theme === 'light' ? 'dark' : 'light'} theme`}
+              className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm text-slate-200 transition-colors hover:bg-slate-800"
+            >
+              {state.theme === 'light' ? '☾ Dark' : '☀ Light'}
+            </button>
           </div>
         </div>
       </div>
@@ -205,18 +219,24 @@ export default function MainContent() {
                     <><h3 className="mb-2 text-sm font-semibold">Assignee</h3>
 
                       <div className="flex flex-wrap gap-2">
-                        {assignees.map((member) => (
-                          <button
-                            key={member.id}
-                            className={`rounded-lg px-3 py-2 text-xs rounded-button ${filterAssignees.includes(member.id)
-                              ? 'bg-blue-500 text-white'
-                              : 'bg-slate-700'
-                              }`}
-                            onClick={() => toggleAssigneeFilter(member.id)}
-                          >
-                            {member.name}
-                          </button>
-                        ))}
+                        {assignees.map((member) => {
+                          const onLeave = isMemberOnLeave(member);
+                          return (
+                            <button
+                              key={member.id}
+                              className={`rounded-lg px-3 py-2 text-xs rounded-button ${filterAssignees.includes(member.id)
+                                ? 'bg-blue-500 text-white'
+                                : 'bg-slate-700'
+                                }`}
+                              onClick={() => toggleAssigneeFilter(member.id)}
+                            >
+                              <span className={onLeave ? 'text-rose-300' : ''}>
+                                {member.name}
+                              </span>
+                              {onLeave && <span className="ml-1 text-rose-300">(On leave)</span>}
+                            </button>
+                          );
+                        })}
                         <button
                             key={state.user.id}
                             className={`rounded-lg px-3 py-2 text-xs filter-button ${filterAssignees.includes(state.user.id)
@@ -275,12 +295,16 @@ export default function MainContent() {
 
               {filterAssignees.map((id) => {
                 const user = assignees.find((a) => a.id === id);
+                const onLeave = isMemberOnLeave(user);
                 return (
                   <span
                     key={id}
                     className="flex items-center gap-1 rounded-full bg-slate-700 px-3 py-1 text-xs"
                   >
-                    {user?.name || (id === state.user.id ? `${state.user.name} (You)` : 'Unknown')}
+                    <span className={onLeave ? 'text-rose-300' : ''}>
+                      {user?.name || (id === state.user.id ? `${state.user.name} (You)` : 'Unknown')}
+                      {onLeave && ' (On leave)'}
+                    </span>
                     <button onClick={() => toggleAssigneeFilter(id)}>✕</button>
                   </span>
                 );
@@ -342,6 +366,27 @@ export default function MainContent() {
             </div>
           )}
         </section>
+
+        {onHoldTasks.length > 0 && (
+          <section className="rounded-xl bg-slate-900">
+            <button
+              onClick={() => setShowOnHold(!showOnHold)}
+              className="flex w-full items-center justify-between p-4"
+            >
+              <span className="text-amber-400 font-semibold">
+                {showOnHold ? "▾" : "▸"} On hold ({onHoldTasks.length})
+              </span>
+            </button>
+
+            {showOnHold && (
+              <div className="space-y-2 px-4 pb-4">
+                {onHoldTasks.map((task) => (
+                  <TaskCard key={task.id} task={task} />
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         <section className="rounded-xl bg-slate-900">
           <div
