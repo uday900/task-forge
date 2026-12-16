@@ -1,0 +1,19 @@
+Name: TaskForge
+
+
+Desktop App:
+- hide editing or system default options (file, edit, view on top)
+- Improve dark theme UI overall
+
+Tasks:
+- while adding new one, it can refreshes daily, weekly, or x days
+
+Notifications:
+Notifications should be on 'active workspace' only:
+- Can be disable notifications: for all, or specific (overdue..)
+- before 30 mins, before 5 mins, on due
+ on due, provide snooze option 5 mins, 10 mins
+- daily 10 AM (You have overdue notifications)
+  can be customize time through settings
+- daily 9:30 AM (pending tasks today)
+  can be customise
