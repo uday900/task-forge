@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Routes, Route } from 'react-router-dom';
 import { useTasks } from './context/TaskContext';
 import Sidebar from './components/Sidebar';
 import Dashboard from './pages/Dashboard';
@@ -12,23 +12,21 @@ export default function App() {
   console.log('Current user:', user);
   const isLightTheme = state.theme === 'light';
   return (
-    <BrowserRouter>
-      <div className={`app-theme ${isLightTheme ? 'app-theme-light' : 'app-theme-dark'}`}>
-        {(!user?.name || !user?.email || !user?.role) && <UserSetupModal />}
-
-        <div className="flex min-h-screen overflow-hidden bg-slate-950 text-white">
-          <Sidebar />
-          <div className="flex-1 overflow-hidden">
-            <Routes>
-              <Route path="/" element={<Dashboard />} />
-              <Route path="/settings" element={<Settings />} />
-              <Route path="*" element={<Dashboard />} />
-            </Routes>
-          </div>
+    <HashRouter>
+      {(!user?.name || !user?.email || !user?.role) && <UserSetupModal />}
+     
+      <div className="flex min-h-screen overflow-hidden bg-slate-950 text-white">
+        
+        <Sidebar />
+        <div className="flex-1 overflow-hidden">
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="*" element={<Dashboard />} />
+          </Routes>
         </div>
 
-        <TaskModal />
-      </div>
-    </BrowserRouter>
+      <TaskModal />
+    </HashRouter>
   );
 }
