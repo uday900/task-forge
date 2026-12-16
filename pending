@@ -1,12 +1,22 @@
 Name: TaskForge
 
+Need one more option to backup to cloud, & sync
+Whenever network is available after 24hrs(from prev back-up): 
+Application should send automatic back-up to cloud (public available google drive, or Gmail)
 
 Desktop App:
 - hide editing or system default options (file, edit, view on top)
 - Improve dark theme UI overall
+- Add new workspace is not working
 
 Tasks:
 - while adding new one, it can refreshes daily, weekly, or x days
+- Pin a task (upto 3 only)
+- Mark as completed option along with onhold [Task details]
+- On right click provide select, delete, edit options: 
+ If select can be to select other tasks and move all at once to delete, mark as completed
+- while clearing completed ones, can provide filters clear today tasks, this week, month, year, custom range, all:
+a pop-up make sure these are permanenlty deleted.
 
 Notifications:
 Notifications should be on 'active workspace' only:
