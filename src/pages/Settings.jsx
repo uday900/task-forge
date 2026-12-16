@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTasks } from '../context/TaskContext';
+import { getLocalDateString, getMemberLeaveDays, isMemberOnLeave } from '../utils/leaveUtils';
 import Avatar from '../components/Avatar';
 import {
   collectAttachmentsFromWorkspaces,
@@ -16,8 +17,15 @@ export default function Settings() {
   const [teamEnabled, setTeamEnabled] = useState(currentWorkspace?.teamEnabled || false);
   const [showAddTeamModal, setShowAddTeamModal] = useState(false);
   const [editingMember, setEditingMember] = useState(null);
-  const [memberForm, setMemberForm] = useState({ name: '', email: '', role: 'developer', customRole: '' });
   const [backupBusy, setBackupBusy] = useState(false);
+  const [memberForm, setMemberForm] = useState({
+    name: '',
+    email: '',
+    role: 'developer',
+    customRole: '',
+    leaveStartDate: '',
+    leaveEndDate: '',
+  });
   const navigate = useNavigate();
   const team = currentWorkspace?.team || [];
 
@@ -112,6 +120,14 @@ export default function Settings() {
 
   const handleAddTeamMember = () => {
     if (!memberForm.name.trim() || !memberForm.email.trim()) return;
+    if (Boolean(memberForm.leaveStartDate) !== Boolean(memberForm.leaveEndDate)) {
+      window.alert('Please select both the leave start and end dates.');
+      return;
+    }
+    if (memberForm.leaveStartDate && memberForm.leaveEndDate < memberForm.leaveStartDate) {
+      window.alert('The leave end date must be on or after the start date.');
+      return;
+    }
     const selectedRole = memberForm.role === 'custom'
       ? memberForm.customRole.trim() || 'Custom'
       : memberForm.role;
@@ -125,10 +141,23 @@ export default function Settings() {
     } else {
       dispatch({
         type: 'ADD_TEAM_MEMBER',
-        payload: { name: memberForm.name, email: memberForm.email, role: selectedRole },
+        payload: {
+          name: memberForm.name,
+          email: memberForm.email,
+          role: selectedRole,
+          leaveStartDate: memberForm.leaveStartDate,
+          leaveEndDate: memberForm.leaveEndDate,
+        },
       });
     }
-    setMemberForm({ name: '', email: '', role: 'developer', customRole: '' });
+    setMemberForm({
+      name: '',
+      email: '',
+      role: 'developer',
+      customRole: '',
+      leaveStartDate: '',
+      leaveEndDate: '',
+    });
     setShowAddTeamModal(false);
   };
 
@@ -142,6 +171,8 @@ export default function Settings() {
       email: member.email,
       role: isPredefined ? member.role : 'custom',
       customRole: isPredefined ? '' : member.role,
+      leaveStartDate: member.leaveStartDate || '',
+      leaveEndDate: member.leaveEndDate || '',
     });
     setShowAddTeamModal(true);
   };
@@ -155,7 +186,25 @@ export default function Settings() {
   const handleCloseModal = () => {
     setShowAddTeamModal(false);
     setEditingMember(null);
-    setMemberForm({ name: '', email: '', role: 'developer' });
+    setMemberForm({
+      name: '',
+      email: '',
+      role: 'developer',
+      customRole: '',
+      leaveStartDate: '',
+      leaveEndDate: '',
+    });
+  };
+
+  const setQuickLeaveDate = (offsetDays) => {
+    const leaveDate = new Date();
+    leaveDate.setDate(leaveDate.getDate() + offsetDays);
+    const dateString = getLocalDateString(leaveDate);
+    setMemberForm((form) => ({
+      ...form,
+      leaveStartDate: dateString,
+      leaveEndDate: dateString,
+    }));
   };
 
   return (
@@ -408,7 +457,14 @@ export default function Settings() {
               className="rounded-2xl bg-blue-500 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-400 rounded-button"
               onClick={() => {
                 setEditingMember(null);
-                setMemberForm({ name: '', email: '', role: 'developer' });
+                setMemberForm({
+                  name: '',
+                  email: '',
+                  role: 'developer',
+                  customRole: '',
+                  leaveStartDate: '',
+                  leaveEndDate: '',
+                });
                 setShowAddTeamModal(true);
               }}
             >
@@ -441,11 +497,21 @@ export default function Settings() {
                         {member.name}  <span className="rounded-full bg-slate-800 px-3 py-1 text-xs">
                           {member.role}
                         </span>
+                        {isMemberOnLeave(member) && (
+                          <span className="ml-2 rounded-full bg-rose-500/15 px-3 py-1 text-xs text-rose-400">
+                            On leave
+                          </span>
+                        )}
                       </h5>
 
                       <p className="text-xs text-slate-400">
                         {member.email}
                       </p>
+                      {getMemberLeaveDays(member) > 0 && (
+                        <p className="mt-1 text-xs text-slate-400">
+                          Leave: {member.leaveStartDate} to {member.leaveEndDate} ({getMemberLeaveDays(member)} days)
+                        </p>
+                      )}
                     </div>
 
 
@@ -516,6 +582,61 @@ export default function Settings() {
                   className="w-full rounded-2xl border-2 border-slate-700 bg-slate-900 px-4 py-3 text-sm text-white outline-none focus:border-blue-500"
                 />
               )}
+              <div className="rounded-2xl border border-slate-700 bg-slate-900 p-4">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <span className="text-sm font-semibold text-white">Leave dates</span>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setQuickLeaveDate(0)}
+                      className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQuickLeaveDate(1)}
+                      className="rounded-lg bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
+                    >
+                      Tomorrow
+                    </button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="text-xs text-slate-400">
+                    From
+                    <input
+                      type="date"
+                      value={memberForm.leaveStartDate}
+                      onChange={(e) => setMemberForm({ ...memberForm, leaveStartDate: e.target.value })}
+                      className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                    />
+                  </label>
+                  <label className="text-xs text-slate-400">
+                    To
+                    <input
+                      type="date"
+                      value={memberForm.leaveEndDate}
+                      onChange={(e) => setMemberForm({ ...memberForm, leaveEndDate: e.target.value })}
+                      className="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                    />
+                  </label>
+                </div>
+                {(memberForm.leaveStartDate || memberForm.leaveEndDate) && (
+                  <div className="mt-3 flex items-center justify-between">
+                    <span className="text-xs text-slate-400">
+                      {getMemberLeaveDays(memberForm)} leave {getMemberLeaveDays(memberForm) === 1 ? 'day' : 'days'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMemberForm({ ...memberForm, leaveStartDate: '', leaveEndDate: '' })}
+                      className="text-xs text-rose-400 hover:text-rose-300"
+                    >
+                      Clear leave
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
             <div className="mt-6 flex gap-3">
               <button

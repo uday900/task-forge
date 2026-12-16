@@ -42,6 +42,7 @@ export default function TaskCard({ task, overdueLabel }) {
   const assignee = currentWorkspace?.team?.find(
     (member) => member.id === task.assignedTo
   ) || (task.assignedTo === "self" ? { name: "You" } : null);
+  const holdDate = task.onHoldSince ? new Date(task.onHoldSince) : null;
 
   const priority =
     priorityConfig[task.priority] || priorityConfig.medium;
@@ -141,6 +142,12 @@ export default function TaskCard({ task, overdueLabel }) {
           {task.dueDate && (
             <span>
               {new Date(task.dueDate).toLocaleDateString()}
+            </span>
+          )}
+
+          {task.onHold && holdDate && (
+            <span className="font-medium text-amber-400">
+              On hold since {holdDate.toLocaleDateString()}
             </span>
           )}
 

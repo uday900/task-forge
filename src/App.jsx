@@ -9,9 +9,13 @@ import TaskModal from './components/TaskModal';
 export default function App() {
   const { state } = useTasks();
   const user = state.user;
-console.log('Current user:', user);
+  console.log('Current user:', user);
+  const isLightTheme = state.theme === 'light';
   return (
     <HashRouter>
+         <div className={`app-theme ${isLightTheme ? 'app-theme-light' : 'app-theme-dark'}`}>
+      
+
       {(!user?.name || !user?.email || !user?.role) && <UserSetupModal />}
      
       <div className="flex min-h-screen overflow-hidden bg-slate-950 text-white">
@@ -26,7 +30,10 @@ console.log('Current user:', user);
         </div>
       </div>
 
+      </div>
       <TaskModal />
     </HashRouter>
+
+   
   );
 }

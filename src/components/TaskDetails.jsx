@@ -122,6 +122,12 @@ export default function TaskDetails({ task, onClose, onEdit }) {
             {task.title}
           </h2>
 
+          {task.onHold && (
+            <span className="rounded-full bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-400">
+              On hold
+            </span>
+          )}
+
           {task.completed && (
             <span className="rounded-full bg-green-500/20 px-3 py-1 text-xs font-medium text-green-400">
               ✓ Completed
@@ -219,6 +225,20 @@ export default function TaskDetails({ task, onClose, onEdit }) {
       )}
 
       {/* Actions */}
+      {!task.completed && (
+        <button
+          type="button"
+          onClick={() => dispatch({ type: 'TOGGLE_TASK_HOLD', payload: task.id })}
+          className={`mb-4 w-full rounded-2xl py-3 font-semibold transition-colors ${
+            task.onHold
+              ? 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+              : 'bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+          }`}
+        >
+          {task.onHold ? 'Resume task' : 'Put task on hold'}
+        </button>
+      )}
+
       <div className="flex gap-4">
         <button
           type="button"
