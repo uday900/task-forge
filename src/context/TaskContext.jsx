@@ -5,6 +5,7 @@ const TaskContext = createContext();
 
 // Utility function to calculate overdue display
 export function getOverdueDays(dueDate) {
+  if (!dueDate) return null;
   const now = new Date();
   const due = new Date(dueDate);
   const diffMs = now - due;

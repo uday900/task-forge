@@ -12,7 +12,9 @@ export default function Sidebar() {
   const [editingGroupId, setEditingGroupId] = useState(null);
   const [editedGroupName, setEditedGroupName] = useState('');
   const [groupMenu, setGroupMenu] = useState(null);
+  const [showWorkspaceMenu, setShowWorkspaceMenu] = useState(false);
   const groupMenuRef = useRef(null);
+  const workspaceMenuRef = useRef(null);
   const tasks = currentWorkspace?.tasks || [];
   const groups = currentWorkspace?.groups || [];
   const user = state.user;
@@ -28,7 +30,9 @@ export default function Sidebar() {
   const importantCount = tasks.filter(
     (task) => (task.priority === 'high' || task.priority === 'urgent') && task.status !== 'completed'
   ).length;
-  const pendingTasks = tasks.filter((task) => task.status !== 'completed').length;
+  const myTasksCount = tasks.filter(
+    (task) => task.assignedTo === user?.id && task.status !== 'completed'
+  ).length;
 
   useEffect(() => {
     if (!groupMenu) return undefined;
@@ -48,6 +52,26 @@ export default function Sidebar() {
       document.removeEventListener('keydown', closeOnEscape);
     };
   }, [groupMenu]);
+
+  useEffect(() => {
+    if (!showWorkspaceMenu) return undefined;
+
+    const closeOnOutsideClick = (event) => {
+      if (!workspaceMenuRef.current?.contains(event.target)) {
+        setShowWorkspaceMenu(false);
+      }
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setShowWorkspaceMenu(false);
+    };
+
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [showWorkspaceMenu]);
 
   const handleCreateGroup = (event) => {
     event.preventDefault();
@@ -108,35 +132,95 @@ export default function Sidebar() {
           </Link>
         </div>
 
-        <div className="rounded-xl p-3 bg-slate-800">
-          <div className="flex items-center gap-2">
-            <Avatar name={user?.name} />
-            <div>
-              <div className="font-semibold text-sm text-white">
-                {user?.name || 'Guest User'}
+        <div className="relative" ref={workspaceMenuRef}>
+          <button
+            type="button"
+            className="workspace-switcher-trigger"
+            aria-expanded={showWorkspaceMenu}
+            aria-haspopup="menu"
+            onClick={() => setShowWorkspaceMenu((open) => !open)}
+          >
+            <Avatar name={currentWorkspace?.name || 'Workspace'} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-white">
+                {currentWorkspace?.name || 'Workspace'}
+              </span>
+              <span className="block text-xs text-slate-400">
+                {teamEnabled
+                  ? `Workspace · ${team.length} member${team.length === 1 ? '' : 's'}`
+                  : 'Workspace'}
+              </span>
+            </span>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              className={`h-4 w-4 shrink-0 transition-transform ${showWorkspaceMenu ? 'rotate-180' : ''}`}
+            >
+              <path d="m5 7.5 5 5 5-5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+
+          {showWorkspaceMenu && (
+            <div className="workspace-switcher-menu" role="menu">
+              <p className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Workspaces
+              </p>
+              <div className="space-y-1">
+                {state.workspaces.map((workspace) => {
+                  const isActive = workspace.id === currentWorkspace?.id;
+                  return (
+                    <button
+                      key={workspace.id}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        dispatch({ type: 'SET_ACTIVE_WORKSPACE', payload: workspace.id });
+                        setShowWorkspaceMenu(false);
+                      }}
+                      className={`flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm transition-colors ${
+                        isActive ? 'bg-slate-700 text-white' : 'text-slate-300 hover:bg-slate-800'
+                      }`}
+                      aria-current={isActive ? 'page' : undefined}
+                    >
+                      <Avatar name={workspace.name} size="sm" />
+                      <span className="min-w-0 flex-1 truncate">{workspace.name}</span>
+                      {isActive && (
+                        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 text-indigo-300">
+                          <path d="m4 10 4 4 8-8" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
-              <div className="text-slate-400 text-xs">{user?.role ? user.role : 'Developer'}</div>
+              <Link
+                to="/settings"
+                onClick={() => setShowWorkspaceMenu(false)}
+                className="mt-2 flex items-center gap-2 rounded-lg px-2 py-2 text-sm text-indigo-300 transition-colors hover:bg-slate-800 text-decoration-none"
+              >
+                <span aria-hidden="true">+</span>
+                Create new workspace
+              </Link>
             </div>
-          </div>
+          )}
         </div>
 
-        <div className="rounded-xl p-3 bg-slate-800 mb-6 text-sm">
+        <div className="rounded-xl bg-slate-800/60 p-3 text-sm">
           <div className="space-y-3">
             <div className="flex justify-between">
               <span>Important</span>
               <span>{importantCount}</span>
             </div>
 
-            {currentWorkspace.teamEnabled && (
+            {teamEnabled && (
               <div className="flex justify-between">
                 <span>My tasks</span>
-                <span>{tasks.filter((task) => task.assignedTo === user?.id && task.status !== 'completed').length}</span>
+                <span>{myTasksCount}</span>
               </div>
             )}
-            <div className="flex justify-between">
-              <span>Pending tasks</span>
-              <span>{pendingTasks}</span>
-            </div>
           </div>
         </div>
 
@@ -311,14 +395,6 @@ export default function Sidebar() {
         )}
       </div>
 
-      <div className="sticky bottom-0 border-t border-slate-800 bg-slate-900 px-3 py-4">
-          <button
-            className="mb-3 new-task-button"
-            onClick={() => dispatch({ type: 'OPEN_TASK_MODAL' })}
-          >
-            + New Task
-          </button>
-      </div>
     </aside>
   );
 }

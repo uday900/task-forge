@@ -5,20 +5,20 @@ import Avatar from "./Avatar";
 
 const priorityConfig = {
   low: {
-    dot: "bg-slate-500",
     label: "Low",
+    className: "border-slate-600 bg-slate-700/40 text-slate-300",
   },
   medium: {
-    dot: "bg-blue-500",
     label: "Medium",
+    className: " border-amber-500/50 bg-amber-500/10 text-amber-300",
   },
   high: {
-    dot: "bg-amber-500",
     label: "High",
+    className: " border-rose-500/50 bg-rose-500/10 text-rose-300",
   },
   urgent: {
-    dot: "bg-rose-500",
     label: "Urgent",
+    className: " border-red-800/60 bg-red-500/15 text-red-500",
   },
 };
 
@@ -124,13 +124,13 @@ export default function TaskCard({
   const pinnedCount = currentWorkspace?.tasks?.filter((item) => item.pinned && item.status !== 'completed').length || 0;
   const canPin = task.pinned || pinnedCount < 3;
   const taskStatus = statusConfig[task.status] || statusConfig.open;
+  const taskStatusTitle = task.status === 'on_hold' && holdDate
+    ? `On hold since ${holdDate.toLocaleDateString()}`
+    : taskStatus.label;
   const dateLabel = task.dueDate
-    ? new Date(task.dueDate).toLocaleString([], {
-        year: 'numeric',
+    ? new Date(task.dueDate).toLocaleDateString([], {
         month: 'short',
         day: 'numeric',
-        hour: 'numeric',
-        minute: '2-digit',
       })
     : null;
   const subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
@@ -138,14 +138,23 @@ export default function TaskCard({
   const taskGroup = currentWorkspace?.groups?.find((group) => group.id === task.groupId);
   const recurrence = task.recurrence?.seriesId ? task.recurrence : null;
   const repeatLabel = recurrence?.frequency === 'daily'
-    ? `Repeats daily at ${recurrence.time}`
+    ? 'Daily'
     : recurrence?.frequency === 'weekly'
-      ? `Repeats weekly on ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][recurrence.weekday]} at ${recurrence.time}`
+      ? 'Weekly'
       : recurrence?.frequency === 'monthly'
-        ? `Repeats monthly on day ${recurrence.dayOfMonth} at ${recurrence.time}`
+        ? 'Monthly'
         : recurrence?.frequency === 'custom'
-          ? `Repeats every ${recurrence.interval} day${recurrence.interval === 1 ? '' : 's'}`
+          ? `Every ${recurrence.interval}d`
           : null;
+  const recurrenceTitle = recurrence?.frequency === 'daily'
+    ? `Daily at ${recurrence.time}`
+    : recurrence?.frequency === 'weekly'
+      ? `Weekly on ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][recurrence.weekday]} at ${recurrence.time}`
+      : recurrence?.frequency === 'monthly'
+        ? `Monthly on day ${recurrence.dayOfMonth} at ${recurrence.time}`
+        : recurrence?.frequency === 'custom'
+          ? `Every ${recurrence.interval} day${recurrence.interval === 1 ? '' : 's'}`
+          : '';
 
   return (
     <div
@@ -155,10 +164,11 @@ export default function TaskCard({
         task-card
         hover-menu-parent
         flex
-        items-start
-        gap-3
+        min-w-0
+        items-center
+        gap-2
         px-3
-        py-2
+        py-2.5
         rounded-lg
         transition-all
         duration-300
@@ -167,7 +177,7 @@ export default function TaskCard({
         bg-sky-700/10
         ${selected ? 'ring-2 ring-blue-400 bg-blue-500/10' : ''}
         ${isRemoving ? 'translate-x-6 opacity-0 scale-95' : ''}
-        ${isCompleted ? 'translate-x-2 opacity-70 grayscale-[.18] hover:bg-sky-700/10' : 'hover:bg-sky-700/20'}
+        ${isCompleted ? 'translate-x-2 hover:bg-sky-700/10' : 'hover:bg-sky-700/20'}
       `}
       onClick={handleTaskClick}
       onContextMenu={openContextMenu}
@@ -177,7 +187,7 @@ export default function TaskCard({
         aria-label="Task options"
         title="Task options"
         onClick={openContextMenu}
-        className="task-card-options hover-menu-trigger absolute right-2 top-2 z-10 rounded-md p-1 text-slate-400 hover:bg-slate-700 hover:text-white"
+        className="task-card-options hover-menu-trigger absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-700 hover:text-white"
       >
         <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
           <circle cx="12" cy="5" r="1.8" />
@@ -186,140 +196,163 @@ export default function TaskCard({
         </svg>
       </button>
 
-      <button
-        onClick={(e) => {
-          e.stopPropagation();
-          if (selectionMode && !isCompleted) {
+      <div className="flex h-5 shrink-0 items-center gap-2 self-center">
+        <button
+          type="button"
+          aria-label={selected ? 'Deselect task' : 'Select task'}
+          aria-pressed={selected}
+          title={selected ? 'Deselect task' : 'Select task'}
+          onClick={(event) => {
+            event.stopPropagation();
             onSelectTask?.(task.id);
-            return;
-          }
-          if (isRemoving) return;
-          setLocalCompleted((value) => !value);
-          setIsRemoving(true);
-          removeTimeout.current = window.setTimeout(() => {
-            dispatch({
-              type: 'TOGGLE_TASK',
-              payload: task.id,
-            });
-            setIsRemoving(false);
-          }, 220);
-        }}
-        className={`
-          mt-[2px]
-          flex
-          h-6
-          w-6
-          shrink-0
-          items-center
-          justify-center
-          rounded-full
-          border-2
-          transition-all
-          duration-300
-          ${localCompleted ? 'border-blue-500 bg-blue-500 text-white scale-105' : 'border-slate-500 hover:border-slate-300 hover:scale-110'}
-        `}
-      >
-        {selectionMode && !isCompleted && selected ? (
-          <span className="text-sm font-bold text-white">✓</span>
-        ) : localCompleted ? (
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-3 w-3"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={3}
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M5 13l4 4L19 7"
-            />
-          </svg>
-        ) : null}
-      </button>
-
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2">
-          {task.pinned && !isCompleted && (
-            <span className="text-amber-400" title="Pinned task" aria-label="Pinned task">📌</span>
+          }}
+          className={`h-4 w-4 shrink-0 items-center justify-center rounded-sm border transition-colors ${
+            selectionMode && !isCompleted ? 'flex' : 'hidden'
+          } ${
+            selected
+              ? 'border-blue-500 bg-blue-500 text-white'
+              : 'border-slate-500 text-transparent hover:border-slate-300'
+          }`}
+        >
+          {selected && (
+            <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3 w-3" fill="none">
+              <path d="m3 8 3 3 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           )}
-          <p
+        </button>
+
+        <button
+          type="button"
+          aria-label={isCompleted ? 'Mark task as open' : 'Mark task as completed'}
+          aria-pressed={isCompleted}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (isRemoving) return;
+            setLocalCompleted((value) => !value);
+            setIsRemoving(true);
+            removeTimeout.current = window.setTimeout(() => {
+              dispatch({
+                type: 'TOGGLE_TASK',
+                payload: task.id,
+              });
+              setIsRemoving(false);
+            }, 220);
+          }}
           className={`
-            text-[14px]
-            leading-5
-            truncate
-            ${
-              isCompleted
-                ? "line-through text-slate-500 opacity-80"
-                : "text-slate-300"
-            }
+            task-card-completion-toggle
+            flex
+            h-5
+            w-5
+            shrink-0
+            items-center
+            justify-center
+            self-center
+            rounded-full
+            border-2
+            transition-all
+            duration-300
+            ${localCompleted ? 'border-green-500 bg-green-500 text-white scale-105' : 'border-slate-500 hover:border-slate-300 hover:scale-110'}
           `}
         >
-          {task.title}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-          {dateLabel ? (
-            <span>{dateLabel}</span>
-          ) : !task.assignedTo && task.description ? (
-            <span title={task.description}>{task.description.slice(0, 10)}{task.description.length > 10 ? '…' : ''}</span>
+          {localCompleted ? (
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-3 w-3"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={3}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M5 13l4 4L19 7"
+              />
+            </svg>
           ) : null}
-
-          {taskGroup && (
-            <span className="rounded-full bg-violet-500/10 px-2 py-0.5 font-medium text-violet-300">
-              {taskGroup.name}
-            </span>
-          )}
-
-          { taskStatus?.label != 'Open' && (
-            <span className={`rounded-full px-2 py-0.5 font-medium ${taskStatus.className}`}>
-              {taskStatus.label}
-            </span>
-          )}
-
-          {subtasks.length > 0 && (
-            <span>
-              {completedSubtasks}/{subtasks.length} {subtasks.length === 1 ? 'subtask' : 'subtasks'}
-            </span>
-          )}
-
-          {repeatLabel && (
-            <span className="rounded-full bg-blue-500/10 px-2 py-0.5 font-medium text-blue-300">
-              {repeatLabel}
-            </span>
-          )}
-
-          {task.status === 'on_hold' && holdDate && (
-            <span className="font-medium text-amber-400">
-              On hold since {holdDate.toLocaleDateString()}
-            </span>
-          )}
-
-          {assignee && currentWorkspace.teamEnabled && (
-            <>
-              <span className="font-bold text-xs">•</span>
-              <Avatar name={assignee.name} size="sm" />
-              <span className="font-semibold">{assignee.name}</span>
-            </>
-          )}
-        </div>
+        </button>
       </div>
 
-      <div className="task-card-priority flex items-center gap-1 shrink-0">
-        <span
-          className={`
-            h-2
-            w-2
-            rounded-full
-            ${priority.dot}
-          `}
-        />
+      <div className="flex min-w-0 flex-1 items-center gap-2">
+        <p
+          className={`task-card-title min-w-0 flex-1 truncate whitespace-nowrap text-[14px] leading-5 ${
+            isCompleted ? 'line-through text-slate-500 opacity-80' : 'text-slate-300'
+          }`}
+          title={task.title}
+        >
+          {task.title}
+        </p>
 
-        <span className="text-[14px] text-slate-500 font-medium">
-          {priority.label} {overdueLabel && <span className="ml-1 text-red-500 font-bold">{overdueLabel}</span>}
+        {taskGroup && (
+          <span
+            className="max-w-24 shrink-0 truncate rounded-full bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-300"
+            title={taskGroup.name}
+          >
+            {taskGroup.name}
+          </span>
+        )}
+
+        {repeatLabel && (
+          <span
+            className="shrink-0 rounded-full bg-blue-500/10 px-2 py-0.5 text-[11px] font-medium text-blue-300"
+            title={recurrenceTitle}
+          >
+            {repeatLabel}
+          </span>
+        )}
+
+        {subtasks.length > 0 && (
+          <span
+            className="shrink-0 whitespace-nowrap text-[11px] text-slate-500"
+            title={`${completedSubtasks} of ${subtasks.length} subtasks completed`}
+          >
+            {completedSubtasks}/{subtasks.length} subtasks
+          </span>
+        )}
+
+        {task.status !== 'open' && (
+          <span
+            className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${taskStatus.className}`}
+            title={taskStatusTitle}
+          >
+            {taskStatus.label}
+          </span>
+        )}
+      </div>
+
+      <div className="task-card-priority flex shrink-0 items-center gap-2">
+        <span
+          className={`shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold ${priority.className}`}
+        >
+          {priority.label}
         </span>
+
+        {overdueLabel && (
+          <span className="shrink-0 text-[11px] font-semibold text-red-400" title="Overdue">
+            {overdueLabel}
+          </span>
+        )}
+
+        {dateLabel && (
+          <span
+            className={`shrink-0 whitespace-nowrap text-[11px] ${overdueLabel ? 'text-red-400' : 'text-slate-500'}`}
+            title={new Date(task.dueDate).toLocaleString()}
+          >
+            {dateLabel}
+          </span>
+        )}
+
+        {assignee && currentWorkspace?.teamEnabled && (
+          <span title={assignee.name} className="flex shrink-0 items-center">
+            <Avatar name={assignee.name} size="sm" />
+          </span>
+        )}
+
+        {task.pinned && !isCompleted && (
+          <span className="shrink-0 text-amber-400" title="Pinned task" aria-label="Pinned task">
+            📌
+          </span>
+        )}
       </div>
 
       {contextMenu && createPortal(

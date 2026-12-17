@@ -1,8 +1,85 @@
-﻿import { useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import TaskCard from './TaskCard';
+import Avatar from './Avatar';
 import { useTasks, getOverdueDays } from '../context/TaskContext';
 import { isMemberOnLeave } from '../utils/leaveUtils';
+
+function ProfileMenu() {
+  const { state, dispatch } = useTasks();
+  const { user, theme } = state;
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const closeOnOutsideClick = (event) => {
+      if (!menuRef.current?.contains(event.target)) setOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [open]);
+
+  return (
+    <div className="relative shrink-0" ref={menuRef}>
+      <button
+        type="button"
+        onClick={() => setOpen((isOpen) => !isOpen)}
+        aria-label="Open profile menu"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="nav-profile-button"
+      >
+        <Avatar name={user?.name || 'Guest User'} size="sm" />
+      </button>
+
+      {open && (
+        <div role="menu" className="nav-profile-menu absolute right-0 top-full z-50 mt-2 w-60 rounded-xl  border-slate-700 bg-slate-800 p-2 shadow-xl">
+          <div className="flex items-center gap-3 border-b border-slate-700 px-2 py-3">
+            <Avatar name={user?.name || 'Guest User'} />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-white">{user?.name || 'Guest User'}</p>
+              <p className="truncate text-xs text-slate-400">{user?.role || 'Developer'}</p>
+            </div>
+          </div>
+          <Link
+            to="/settings"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="mt-2 flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-white hover:bg-slate-700 text-decoration-none"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4">
+              <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
+              <path d="m19.4 15 .1.1a1.7 1.7 0 1 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 1 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 1 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 1 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 1 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 1 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 1 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 1 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z" />
+            </svg>
+            Settings
+          </Link>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => dispatch({
+              type: 'SET_THEME',
+              payload: theme === 'light' ? 'dark' : 'light',
+            })}
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-slate-200 hover:bg-slate-700"
+          >
+            <span aria-hidden="true" className="w-4 text-center">{theme === 'light' ? '☾' : '☀'}</span>
+            {theme === 'light' ? 'Dark theme' : 'Light theme'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function MainContent() {
 
@@ -11,14 +88,15 @@ export default function MainContent() {
   const [filterAssignees, setFilterAssignees] = useState([]);
   const [filterPriorities, setFilterPriorities] = useState([]);
   const [filterStatuses, setFilterStatuses] = useState([]);
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const [sortOrder, setSortOrder] = useState('newest');
   const [showCompleted, setShowCompleted] = useState(false);
   const [showOverdue, setShowOverdue] = useState(true);
   const [showUpcoming, setShowUpcoming] = useState(true);
   const [showOnHold, setShowOnHold] = useState(false);
-  const [showFilters, setShowFilters] = useState(false);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedTaskIds, setSelectedTaskIds] = useState([]);
+  const filterMenuRef = useRef(null);
   const [showClearCompletedControls, setShowClearCompletedControls] = useState(false);
   const [completedClearRange, setCompletedClearRange] = useState('today');
   const [customClearStart, setCustomClearStart] = useState('');
@@ -27,7 +105,31 @@ export default function MainContent() {
   const now = new Date();
   const tasks = currentWorkspace?.tasks || [];
   const assignees = currentWorkspace?.team || [];
+  const teamEnabled = Boolean(currentWorkspace?.teamEnabled);
   const selectedGroupId = state.selectedGroupId ?? null;
+  const activeGroup = currentWorkspace?.groups?.find((group) => group.id === selectedGroupId);
+  const activeViewLabel = selectedGroupId === 'ungrouped'
+    ? 'Ungrouped'
+    : activeGroup?.name || 'Dashboard';
+  const activeFilterCount = filterAssignees.length + filterPriorities.length + filterStatuses.length;
+
+  useEffect(() => {
+    if (!filterMenuOpen) return undefined;
+
+    const closeOnOutsideClick = (event) => {
+      if (!filterMenuRef.current?.contains(event.target)) setFilterMenuOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setFilterMenuOpen(false);
+    };
+
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [filterMenuOpen]);
 
   const filteredTasks = tasks
     .filter((task) => {
@@ -72,6 +174,47 @@ export default function MainContent() {
   const onHoldTasks = sortedTasks.filter((task) => task.status === 'on_hold');
   const completedTasks = sortedTasks.filter((task) => task.status === 'completed');
   const pinnedTasks = sortedTasks.filter((task) => task.pinned && task.status !== 'completed');
+  const metricCards = [
+    {
+      key: 'upcoming',
+      title: 'Upcoming',
+      count: upcomingTasks.length,
+      caption: 'Active & scheduled',
+      color: 'text-indigo-400',
+      iconColor: 'bg-indigo-500/15 text-indigo-400',
+      icon: <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" strokeLinecap="round" /></svg>,
+    },
+    {
+      key: 'on-hold',
+      title: 'On Hold',
+      count: onHoldTasks.length,
+      caption: 'Paused tasks',
+      color: 'text-amber-400',
+      iconColor: 'bg-amber-500/15 text-amber-400',
+      icon: <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M9 5v14M15 5v14" strokeLinecap="round" /></svg>,
+    },
+    {
+      key: 'completed',
+      title: 'Completed',
+      count: completedTasks.length,
+      caption: 'Finished tasks',
+      color: 'text-emerald-400',
+      iconColor: 'bg-emerald-500/15 text-emerald-400',
+      icon: <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="9" /><path d="m8 12 2.5 2.5L16 9" strokeLinecap="round" strokeLinejoin="round" /></svg>,
+    },
+    {
+      key: 'overdue',
+      title: 'Overdue',
+      count: overdueTasks.length,
+      caption: 'Needs immediate action',
+      color: 'text-rose-400',
+      iconColor: 'bg-rose-500/15 text-rose-400',
+      icon: <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M10.3 4.7 2.9 18a2 2 0 0 0 1.7 3h14.8a2 2 0 0 0 1.7-3L13.7 4.7a2 2 0 0 0-3.4 0Z" /><path d="M12 9v4m0 3h.01" strokeLinecap="round" /></svg>,
+    },
+  ];
+  const orderedMetricCards = overdueTasks.length > 0
+    ? [metricCards[3], metricCards[0], metricCards[1], metricCards[2]]
+    : metricCards;
 
   const toggleSelectedTask = (taskId) => {
     setSelectionMode(true);
@@ -179,288 +322,203 @@ export default function MainContent() {
   };
 
   return (
-    <main className="hover-scroll-area flex-1 h-screen overflow-y-auto bg-slate-950 text-white">
-      <div className="border-b border-slate-800 px-6 py-2">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h1 className="text-4xl font-bold text-slate-100">{currentWorkspace?.name || 'Workspace'}</h1>
-            <p className="text-xs text-slate-400">{tasks.length} tasks in this workspace</p>
+    <main className={`hover-scroll-area flex-1 h-screen overflow-y-auto bg-slate-950 text-white ${selectionMode ? 'pb-24' : ''}`}>
+      <div className="sticky top-0 z-30 border-b border-slate-800 bg-slate-950/95 px-4 py-3 backdrop-blur">
+        <div className="flex min-w-0 items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-2 text-sm">
+            <span className="max-w-56 truncate font-semibold text-slate-200">
+              {currentWorkspace?.name || 'Workspace'}
+            </span>
+            <span className="text-slate-600">/</span>
+            <span className="max-w-48 truncate text-slate-400">{activeViewLabel}</span>
           </div>
 
-          <div className="flex flex-wrap gap-2 items-center">
-            <select
-              className="bg-slate-900 px-4 py-2.5 rounded-xl text-sm"
-              value={currentWorkspace?.id}
-              onChange={(e) => dispatch({ type: 'SET_ACTIVE_WORKSPACE', payload: e.target.value })}
-            >
-              {state.workspaces.map((workspace) => (
-                <option key={workspace.id} value={workspace.id}>
-                  {workspace.name}
-                </option>
-              ))}
-            </select>
-            <Link
-              to="/settings"
-              className="bg-slate-900 px-4 py-2.5 rounded-xl text-sm text-slate-200 hover:bg-slate-800 transition-colors"
-            >
-              Settings
-            </Link>
-            <button
-              type="button"
-              onClick={() => dispatch({
-                type: 'SET_THEME',
-                payload: state.theme === 'light' ? 'dark' : 'light',
-              })}
-              aria-label={`Switch to ${state.theme === 'light' ? 'dark' : 'light'} theme`}
-              className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm text-slate-200 transition-colors hover:bg-slate-800"
-            >
-              {state.theme === 'light' ? '☾ Dark' : '☀ Light'}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div className="px-4 py-2">
-        <div className="">
-          <div className="flex items-center gap-3">
-            
-           <div className="relative flex-1">
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-  >
-    <circle cx="11" cy="11" r="7" />
-    <line x1="21" y1="21" x2="16.65" y2="16.65" />
-  </svg>
-
-  <input
-    placeholder="Search tasks..."
-    className="
-      w-full
-      rounded-xl
-      bg-slate-900
-      py-2.5
-      pl-12
-      pr-10
-      text-sm
-      outline-none
-      focus:ring-2
-      focus:ring-blue-500
-    "
-    value={search}
-    onChange={(e) => setSearch(e.target.value)}
-  />
-
-  {search.trim() && (
-    <button
-      type="button"
-      onClick={() => setSearch('')}
-      className="
-        absolute
-        right-3
-        top-1/2
-        -translate-y-1/2
-        text-slate-400
-        hover:text-white
-      "
-    >
-      ✕
-    </button>
-  )}
-</div>
-
-            {/* Filter Button */}
-            <div className="relative">
-              <button
-                className="bg-slate-800 px-4 py-2.5 filter-button"
-                onClick={() => setShowFilters(!showFilters)}
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
+            <div className="relative w-56 shrink-0">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
               >
-                Filters
-                {(filterPriorities.length > 0 || filterAssignees.length > 0 || filterStatuses.length > 0) && (
-                  <span className="ml-2 rounded-full bg-blue-500 px-2 py-0.5 text-xs">
-                    {filterPriorities.length + filterAssignees.length + filterStatuses.length}
-                  </span>
+                <circle cx="11" cy="11" r="7" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                aria-label="Search tasks"
+                placeholder="Search tasks..."
+                className="w-full rounded-xl bg-slate-900 py-2.5 pl-12 pr-10 text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+              {search.trim() && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearch('')}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            <div className="relative shrink-0" ref={filterMenuRef}>
+              <button
+                type="button"
+                aria-label="Open filters"
+                aria-haspopup="true"
+                aria-expanded={filterMenuOpen}
+                onClick={() => setFilterMenuOpen((open) => !open)}
+                className="nav-filter-icon"
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 5h16l-6.5 7.5V19l-3 1v-7.5L4 5Z" />
+                </svg>
+                {activeFilterCount > 0 && (
+                  <span className="nav-filter-count">{activeFilterCount}</span>
                 )}
               </button>
 
-              {showFilters && (
-                <div className="absolute right-0 mt-2 w-96 rounded-lg bg-slate-800 p-4 shadow-xl z-50">
-                  {/* Priority */}
-                  <h3 className="mb-2 text-sm font-semibold">Priority</h3>
-                  <div className="flex flex-wrap gap-2 mb-4">
-                    {['low', 'medium', 'high', 'urgent'].map((priority) => (
-                      <button
-                        key={priority}
-                        className={`rounded-lg px-3 py-2 text-xs rounded-button ${filterPriorities.includes(priority)
-                          ? 'bg-blue-500 text-white'
-                          : 'bg-slate-700'
-                          }`}
-                        onClick={() => togglePriorityFilter(priority)}
-                      >
-                        {priority}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Status */}
-                  <h3 className="mb-2 text-sm font-semibold">Status</h3>
-                  <div className="mb-4 flex flex-wrap gap-2">
-                    {[
-                      { value: 'open', label: 'Open' },
-                      { value: 'in_progress', label: 'In Progress' },
-                      { value: 'on_hold', label: 'On Hold' },
-                      { value: 'completed', label: 'Completed' },
-                    ].map((status) => (
-                      <button
-                        key={status.value}
-                        className={`rounded-lg px-3 py-2 text-xs rounded-button ${
-                          filterStatuses.includes(status.value)
-                            ? 'bg-blue-500 text-white'
-                            : 'bg-slate-700'
-                        }`}
-                        onClick={() => toggleStatusFilter(status.value)}
-                      >
-                        {status.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Assignee */}
-                  {currentWorkspace?.teamEnabled && (
-                    <><h3 className="mb-2 text-sm font-semibold">Assignee</h3>
-
-                      <div className="flex flex-wrap gap-2">
-                        {assignees.map((member) => {
-                          const onLeave = isMemberOnLeave(member);
-                          return (
-                            <button
-                              key={member.id}
-                              className={`rounded-lg px-3 py-2 text-xs rounded-button ${filterAssignees.includes(member.id)
-                                ? 'bg-blue-500 text-white'
-                                : 'bg-slate-700'
-                                }`}
-                              onClick={() => toggleAssigneeFilter(member.id)}
-                            >
-                              <span className={onLeave ? 'text-rose-300' : ''}>
-                                {member.name}
-                              </span>
-                              {onLeave && <span className="ml-1 text-rose-300">(On leave)</span>}
-                            </button>
-                          );
-                        })}
-                        <button
-                            key={state.user.id}
-                            className={`rounded-lg px-3 py-2 text-xs filter-button ${filterAssignees.includes(state.user.id)
-                              ? 'bg-blue-500 text-white'
-                              : 'bg-slate-700'
-                              }`}
-                            onClick={() => toggleAssigneeFilter(state.user.id)}
-                          >
-                            {state.user.name} (You)
-                          </button>
-                      </div></>
+              {filterMenuOpen && (
+                <div className="nav-filter-panel" role="group" aria-label="Task filters and sorting">
+                  <h2 className="nav-filter-heading">Filters</h2>
+                  {teamEnabled && (
+                    <section className="nav-filter-section">
+                      <h3>Assignees</h3>
+                      {assignees.map((member) => {
+                        const onLeave = isMemberOnLeave(member);
+                        return (
+                          <label key={member.id} className="nav-filter-option">
+                            <input
+                              type="checkbox"
+                              checked={filterAssignees.includes(member.id)}
+                              onChange={() => toggleAssigneeFilter(member.id)}
+                            />
+                            <span className={onLeave ? 'text-rose-300' : ''}>
+                              {member.name}{onLeave ? ' (On leave)' : ''}
+                            </span>
+                          </label>
+                        );
+                      })}
+                      {state.user?.id && !assignees.some((member) => member.id === state.user.id) && (
+                        <label className="nav-filter-option">
+                          <input
+                            type="checkbox"
+                            checked={filterAssignees.includes(state.user.id)}
+                            onChange={() => toggleAssigneeFilter(state.user.id)}
+                          />
+                          <span>{state.user.name || 'You'} (You)</span>
+                        </label>
+                      )}
+                    </section>
                   )}
-                  <div className="mt-5 flex justify-end gap-2">
-                    <button
-                      onClick={() => setShowFilters(!showFilters)}
-                      className="rounded-button bg-slate-500 px-3 py-2 text-xs font-medium hover:bg-slate-600 "
+
+                  <section className="nav-filter-section">
+                    <h3>Priorities</h3>
+                    {['low', 'medium', 'high', 'urgent'].map((priority) => (
+                      <label key={priority} className="nav-filter-option">
+                        <input
+                          type="checkbox"
+                          checked={filterPriorities.includes(priority)}
+                          onChange={() => togglePriorityFilter(priority)}
+                        />
+                        <span>{priority.charAt(0).toUpperCase() + priority.slice(1)}</span>
+                      </label>
+                    ))}
+                  </section>
+
+                  <section className="nav-filter-section">
+                    <h3>Status</h3>
+                    {[
+                      ['open', 'Open'],
+                      ['in_progress', 'In Progress'],
+                      ['on_hold', 'On Hold'],
+                      ['completed', 'Completed'],
+                    ].map(([status, label]) => (
+                      <label key={status} className="nav-filter-option">
+                        <input
+                          type="checkbox"
+                          checked={filterStatuses.includes(status)}
+                          onChange={() => toggleStatusFilter(status)}
+                        />
+                        <span>{label}</span>
+                      </label>
+                    ))}
+                  </section>
+
+                  <label className="nav-filter-sort">
+                    <span>Sort by</span>
+                    <select
+                      aria-label="Sort tasks"
+                      value={sortOrder}
+                      name="sort"
+                      onChange={(event) => setSortOrder(event.target.value)}
                     >
-                      Close
-                    </button>
-                    <button
-                      onClick={clearAllFilters}
-                      className="rounded-button bg-slate-700 px-3 py-2 text-xs font-medium hover:bg-slate-600 "
-                    >
-                      Clear Filters
-                    </button>
-                  </div>
+                      <option value="newest">Newest</option>
+                      <option value="oldest">Oldest</option>
+                      <option value="due">Due Date</option>
+                    </select>
+                  </label>
+                  <button type="button" className="nav-filter-clear" onClick={clearAllFilters}>
+                    Clear filters
+                  </button>
                 </div>
               )}
             </div>
 
-            {/* Sort */}
-            <select
-              className="bg-slate-900 px-4 py-2.5 rounded-xl text-sm outline-none"
-              value={sortOrder}
-              name="sort"
-              onChange={(e) => setSortOrder(e.target.value)}
+            <button
+              type="button"
+              onClick={() => dispatch({ type: 'OPEN_TASK_MODAL' })}
+              className="nav-add-task"
             >
-              <option value="newest">Newest</option>
-              <option value="oldest">Oldest</option>
-              <option value="due">Due Date</option>
-            </select>
+              <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M10 4v12M4 10h12" strokeLinecap="round" />
+              </svg>
+              Add Task
+            </button>
+            <ProfileMenu />
           </div>
-
-          {/* Selected Filter Chips */}
-          {(filterPriorities.length > 0 || filterAssignees.length > 0 || filterStatuses.length > 0) && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              {filterPriorities.map((priority) => (
-                <span
-                  key={priority}
-                  className="flex items-center gap-1 rounded-button bg-slate-700 px-3 py-1 text-xs"
-                >
-                  {priority}
-                  <button onClick={() => togglePriorityFilter(priority)}>✕</button>
-                </span>
-              ))}
-
-              {filterAssignees.map((id) => {
-                const user = assignees.find((a) => a.id === id);
-                const onLeave = isMemberOnLeave(user);
-                return (
-                  <span
-                    key={id}
-                    className="flex items-center gap-1 rounded-full bg-slate-700 px-3 py-1 text-xs"
-                  >
-                    <span className={onLeave ? 'text-rose-300' : ''}>
-                      {user?.name || (id === state.user.id ? `${state.user.name} (You)` : 'Unknown')}
-                      {onLeave && ' (On leave)'}
-                    </span>
-                    <button onClick={() => toggleAssigneeFilter(id)}>✕</button>
-                  </span>
-                );
-              })}
-
-              {filterStatuses.map((status) => {
-                const labels = {
-                  open: 'Open',
-                  in_progress: 'In Progress',
-                  on_hold: 'On Hold',
-                  completed: 'Completed',
-                };
-                return (
-                  <span
-                    key={status}
-                    className="flex items-center gap-1 rounded-full bg-slate-700 px-3 py-1 text-xs"
-                  >
-                    {labels[status]}
-                    <button onClick={() => toggleStatusFilter(status)}>✕</button>
-                  </span>
-                );
-              })}
-            </div>
-          )}
         </div>
       </div>
 
       <div className="p-6 space-y-6">
         {selectionMode && (
-          <div className="sticky top-2 z-20 flex flex-wrap items-center gap-3 rounded-xl border border-slate-700 bg-slate-800 p-3 shadow-lg">
-            <strong className="mr-auto">{selectedTaskIds.length} selected</strong>
+          <div className="bulk-selection-toolbar flex flex-wrap items-center gap-1 rounded-2xl  border-slate-700 bg-slate-800/95 px-2 py-2 shadow-lg backdrop-blur">
+            <strong className="selection-toolbar-count">{selectedTaskIds.length} selected</strong>
             <button
               type="button"
               onClick={() => setSelectedTaskIds(allOpenTasksSelected ? [] : allOpenTaskIds)}
-              className="rounded-lg bg-slate-700 px-3 py-2 text-sm hover:bg-slate-600"
+              className="selection-toolbar-action"
               title={allOpenTasksSelected ? 'Deselect all' : 'Select all open tasks'}
             >
-              {allOpenTasksSelected ? '☑ Deselect all' : '☐ Select all'}
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <rect x="3.5" y="3.5" width="17" height="17" rx="3" />
+                <path d="m7.5 12 3 3 6-6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>{allOpenTasksSelected ? 'Deselect all' : 'Select all'}</span>
             </button>
+            <span aria-hidden="true" className="selection-toolbar-divider" />
+            <button
+              type="button"
+              disabled={selectedTaskIds.length === 0}
+              onClick={() => {
+                dispatch({ type: 'BULK_COMPLETE_TASKS', payload: selectedTaskIds });
+                setSelectedTaskIds([]);
+                setSelectionMode(false);
+              }}
+              className="selection-toolbar-action selection-toolbar-action--complete"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="m5 12 4 4L19 6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>Complete selected</span>
+            </button>
+            <span aria-hidden="true" className="selection-toolbar-divider" />
             <button
               type="button"
               disabled={selectedTaskIds.length === 0}
@@ -477,21 +535,12 @@ export default function MainContent() {
                   setSelectionMode(false);
                 }
               }}
-              className="rounded-lg bg-rose-600 px-3 py-2 text-sm disabled:opacity-50"
+              className="selection-toolbar-action selection-toolbar-action--delete"
             >
-              Delete all
-            </button>
-            <button
-              type="button"
-              disabled={selectedTaskIds.length === 0}
-              onClick={() => {
-                dispatch({ type: 'BULK_COMPLETE_TASKS', payload: selectedTaskIds });
-                setSelectedTaskIds([]);
-                setSelectionMode(false);
-              }}
-              className="rounded-lg bg-blue-600 px-3 py-2 text-sm disabled:opacity-50"
-            >
-              Complete all
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>Delete selected</span>
             </button>
             <button
               type="button"
@@ -499,18 +548,36 @@ export default function MainContent() {
                 setSelectedTaskIds([]);
                 setSelectionMode(false);
               }}
-              className="rounded-lg bg-slate-700 px-3 py-2 text-sm hover:bg-slate-600"
+              className="selection-toolbar-action selection-toolbar-action--clear"
             >
-              Cancel
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="m6 6 12 12M18 6 6 18" strokeLinecap="round" />
+              </svg>
+              <span>Clear</span>
             </button>
           </div>
         )}
+
+        <section aria-label="Task summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 2xl:grid-cols-4">
+          {orderedMetricCards.map((metric) => (
+            <article key={metric.key} className="dashboard-metric-card rounded-2xl bg-slate-900">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-medium text-slate-300">{metric.title}</h2>
+                <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${metric.iconColor}`}>
+                  <span className="dashboard-metric-icon">{metric.icon}</span>
+                </span>
+              </div>
+              <p className="dashboard-metric-count">{metric.count}</p>
+              <p className={`dashboard-metric-caption ${metric.color}`}>{metric.caption}</p>
+            </article>
+          ))}
+        </section>
 
         {pinnedTasks.length > 0 && (
           <section className="rounded-xl bg-slate-900">
             <div className="p-4 font-semibold text-amber-300">📌 Pinned ({pinnedTasks.length}/3)</div>
             <div className="space-y-2 px-4 pb-4">
-              {pinnedTasks.map((task) => renderTaskCard(task))}
+              {pinnedTasks.map((task) => renderTaskCard(task, getOverdueDays(task?.dueDate)))}
             </div>
           </section>
         )}
@@ -605,7 +672,7 @@ export default function MainContent() {
           </div>
 
           {showCompleted && (
-            <div className="space-y-3 border-t border-slate-700 p-4 pt-0">
+            <div className="space-y-3  border-slate-700 p-4 pt-0">
               {showClearCompletedControls && completedTasks.length > 0 && (
                 <div className="mb-3 rounded-xl bg-slate-800 p-4" onClick={(event) => event.stopPropagation()}>
                   <label className="mb-2 block text-sm text-slate-300" htmlFor="completed-clear-range">Delete completed tasks from</label>
