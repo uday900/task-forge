@@ -5,21 +5,6 @@ Need one more option to backup to cloud, & sync
 Whenever network is available after 24hrs(from prev back-up): 
 Application should send automatic back-up to cloud (public available google drive, or Gmail)
 
-- Imporove light theme overall
-
 Desktop App:
 - hide editing or system default options (file, edit, view on top)
 - Add new workspace is not working
-
-Tasks:
-
-
-Notifications:
-Notifications should be on 'active workspace' only:
-- Can be disable notifications: for all, or specific (overdue..)
-- before 30 mins, before 5 mins, on due
- on due, provide snooze option 5 mins, 10 mins
-- daily 10 AM (You have overdue notifications)
-  can be customize time through settings
-- daily 9:30 AM (pending tasks today)
-  can be customise

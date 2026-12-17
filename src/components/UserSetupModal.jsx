@@ -93,7 +93,7 @@ export default function UserSetupModal() {
         {/* Header */}
         <div className=" text-center">
           <img
-            src="/app-logo.png"
+            src="/app_internal_logo.png"
             alt="TaskForge Logo"
             className="mx-auto h-30 object-cover"
           />

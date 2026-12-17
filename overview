@@ -1,9 +1,187 @@
-Name: Task Forge
+# TaskForge — Product and Flow Guide
 
-Purpose: To manage tasks properly with reminders
+This document describes the current TaskForge implementation so future changes can be made with the right product and technical context.
 
+## What TaskForge is
 
-Features:
-Tasks:
-- Add, update, delete a task
-- A Task can have title, description, due date, created date, status, priority, 
+TaskForge is a local-first task manager for personal and team workflows. It organizes tasks into workspaces and optional projects, tracks due dates and progress, supports recurring schedules, and can remind users about upcoming or overdue work.
+
+The current app is a browser-based React single-page application. There is no account server or cross-device synchronization: the browser's local storage is the source of truth.
+
+## Quick start
+
+```bash
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite. Useful checks:
+
+```bash
+npm run lint
+npm run build
+node --test src/notifications/notificationEngine.test.js
+```
+
+## Core concepts and data
+
+### User profile
+
+On first use, the setup screen collects a name, email, and role (Developer, Designer, Manager, Contributor, or a custom role). A JSON backup can also be imported from this screen. The profile is local to this browser installation; it is not an authentication account.
+
+### Workspaces
+
+A workspace is the main data boundary. It owns its tasks, team members, project groups, team-mode switch, default task priority/view, and notification settings/state. The sidebar switcher changes the active workspace. Pages and notification evaluation use that active workspace; inactive workspaces are not included in the dashboard or reminder checks.
+
+New workspaces start with no tasks or members, team mode off, Medium default priority, List view, and notifications off.
+
+### Projects and groups
+
+The UI calls task groups “Projects.” A project belongs to one workspace and can be created, renamed, and deleted from the sidebar. Deleting a project leaves its tasks in the workspace but clears their project assignment. “All tasks” and “Ungrouped” are built-in views.
+
+### Tasks
+
+A task can have:
+
+- A required title and optional description
+- A due date/time and creation timestamp
+- A status: Open, In Progress, On Hold, or Completed
+- A priority: Low, Medium, High, or Urgent
+- An optional project, team assignee, and recurring schedule
+- Up to any number of subtasks, each independently completable
+- A pin state (at most three active tasks can be pinned in one workspace)
+
+Due dates are stored as timestamps. Tasks without a due date are treated as upcoming. Completed tasks record `completedAt`; putting a task on hold records the prior status so Resume can restore it.
+
+## Feature flows
+
+### 1. Set up or restore a profile
+
+1. Enter a name, email, and role, then continue; or choose a JSON backup.
+2. Continuing saves the profile and opens the dashboard.
+3. Importing a backup restores the user/workspace state from that file.
+
+### 2. Create and edit a task
+
+1. Choose **Add Task** in the shared header, or open a task's context menu and choose **Edit**.
+2. Enter the title and optional description, due date/time, priority, project, and assignee (assignee is shown when team mode is on and members exist).
+3. Optionally select a repeat schedule.
+4. Save to dispatch an add/update action; the task list updates and the complete app state is persisted locally.
+
+Clicking a task opens its right-side details view. From there, users can change status, priority, assignee, pin state, add/toggle/delete subtasks, edit, or delete the task. Deleting a repeating task asks for confirmation and stops that schedule.
+
+### 3. Complete, pause, reopen, or remove tasks
+
+- Completing a task moves it into Completed, stamps its completion time, and removes its pin.
+- Reopening a completed task sets it to Open.
+- On Hold pauses normal reminder evaluation and remembers whether the task was Open or In Progress. Resume restores that status.
+- Dashboard selection mode supports bulk complete and bulk delete.
+- Completed tasks can be permanently deleted by Today, This week, This month, This year, a custom date range, or All. Deletion requires confirmation.
+
+### 4. Recurring tasks
+
+Choose **Schedule & Recurrence** when creating or editing a task:
+
+- **Daily:** next occurrence is the following day at the configured time.
+- **Weekly:** choose a weekday and time.
+- **Monthly:** choose a day of the month and time. Dates are clamped to the last valid day in shorter months.
+- **Every X days:** choose an interval and effective date/time. In the current implementation, X is also the number of repeats after the initial occurrence; this is a finite series.
+
+Recurring work is represented by one task card for the series, not a growing history of occurrence cards. On completion the task enters Completed and its next due time is calculated. When that occurrence is due, a background-in-app timer reopens the same task as the next occurrence, updates its due date/occurrence count, and resets its subtasks. Missed schedule dates are advanced to the next future date for daily/weekly/monthly series. Recurrence processing runs while the app is open, approximately every 15 seconds.
+
+### 5. Dashboard, search, filters, and views
+
+The dashboard summarizes Upcoming, On Hold, Completed, and Overdue counts. Overdue tasks are displayed first when present; otherwise Upcoming is the first section. Tasks can be searched by title/description, filtered by status and priority, and by assignee when team mode is enabled. Sorting is by newest, oldest, or due date.
+
+List view groups tasks into Overdue, Upcoming, On Hold, and Completed sections. Sections can be expanded/collapsed; pinned active tasks are shown separately. Kanban view groups unpinned tasks into Open, In Progress, On Hold, and Completed columns. The workspace's default task view setting chooses List or Kanban.
+
+### 6. Projects
+
+Use **+ Add** in the sidebar to create a project. Select a project to scope the dashboard to its tasks. The project options menu supports rename and delete. Deleting a project does not delete its tasks; they become Ungrouped.
+
+### 7. Team members and leave
+
+1. Enable **Team Mode** in workspace Settings.
+2. Open **Team & Leave** from the sidebar and choose **Add team member**.
+3. Provide a name, email, role, and optionally both leave dates. Built-in roles are Developer, Designer, Manager, and Contributor; custom roles are supported.
+4. Click a member card to see their contact/role/availability, task counts, and assigned tasks. Edit or delete the member from the details panel.
+5. Assign tasks in the task form or task details. Leave dates are inclusive; Today and Tomorrow shortcuts set a one-day range.
+
+The team page, assignee controls, and My tasks sidebar metric are conditional on team mode. Disabling team mode hides the team view and assignment controls but does not delete workspace members or assignments.
+
+### 8. Workspace-scoped notifications
+
+Notifications are opt-in per workspace. The master switch is off by default; 30-minute, 5-minute, and due-time rules are enabled by default once the master is turned on. Daily pending/overdue digests are off by default.
+
+In Settings, users can configure:
+
+- **30 minutes before** and **5 minutes before** due-time reminders
+- **On due**, with 5- or 10-minute snooze actions
+- **Daily pending digest**, default 09:30 local time
+- **Daily overdue digest**, default 10:00 local time
+- Browser Notification permission and an immediate test notification
+
+The engine evaluates only active-workspace tasks when the app opens, when relevant workspace state changes, and about every 20 seconds. Completed and On Hold tasks are skipped. The 30-minute and 5-minute windows do not overlap; due-time reminders have a five-minute grace window. Each occurrence/rule and each workspace/rule/day digest is deduplicated.
+
+Snoozing stores a workspace-scoped reminder timestamp for that task occurrence. It does not change the task's due date. A follow-up toast/notification is generated when the snooze expires.
+
+The pure scheduler is in `src/notifications/notificationEngine.js`; browser permissions and operating-system delivery are isolated in `webNotificationAdapter.js`. In-app toasts work without browser permission and auto-dismiss after three seconds. Native browser notifications require permission for the current site/origin. Scheduling currently runs only while TaskForge is open; closing the browser stops evaluation.
+
+### 9. Settings and appearance
+
+Settings cover the active workspace's name, default priority, default task view, team mode, and notification rules, along with workspace switching, JSON import/export, and destructive workspace/account actions. The dark/light theme is global to the app (not per workspace). The sidebar width is adjustable and saved separately in local storage. At least one workspace must remain.
+
+The sidebar also shows an Important count (unfinished High/Urgent tasks) and, when team mode is on, a My tasks count for the signed-in local profile. Its resize handle supports pointer and keyboard resizing.
+
+### 10. Backup and restore
+
+**Export JSON Data** downloads the profile, all workspaces, and selected-workspace state. This includes tasks, projects, team details, workspace preferences, and notification configuration/state. **Import JSON Data** reads a JSON backup, normalizes older task status/recurrence/notification data, and updates the saved app state. Keep backups outside the browser: clearing site data removes the local copy.
+
+## How the code is organized
+
+```text
+src/
+  App.jsx                         App shell, routes, providers
+  context/TaskContext.jsx         Shared app state, reducer, persistence, recurrence timer
+  components/                     Header, sidebar, task cards/forms/details, setup flow
+  pages/                           Dashboard, Settings, Team & Leave
+  notifications/
+    notificationEngine.js         Pure scheduling, deduplication, snooze rules
+    NotificationProvider.jsx      Active-workspace interval and toast UI
+    webNotificationAdapter.js     Browser Notification permission/display adapter
+  utils/
+    recurrenceUtils.js            Date/time recurrence calculations
+    leaveUtils.js                 Local-date leave calculations
+  styles/                          Theme, shared, page, and notification styles
+```
+
+### State and persistence flow
+
+```text
+UI event
+  -> component dispatches a named TaskContext reducer action
+  -> reducer updates app/workspace state immutably
+  -> React rerenders from the new state
+  -> TaskProvider saves JSON to localStorage key "task-manager-data"
+```
+
+The user, theme, workspace list, and selected workspace are stored in the app state. Tasks/team/projects/preferences/notification state are nested inside each workspace. The separate `taskforge-sidebar-width` key stores the resizable sidebar width.
+
+### Main runtime responsibilities
+
+- `TaskProvider` loads and normalizes saved data, dispatches task/workspace/team actions, advances due recurring tasks every 15 seconds, and persists state.
+- `App` composes the router, sidebar, shared header/pages, task modal, and notification provider.
+- `MainContent` derives dashboard sections, metrics, search/filter/sort results, selection actions, and completed-task cleanup.
+- `NotificationProvider` supplies Settings actions, evaluates the active workspace, renders in-app toasts, and applies snooze state.
+- `notificationEngine.js` has no React or browser API dependency, so its rules can be reused by future platform adapters.
+- `main.jsx` registers the PWA service worker; Vite's PWA plugin supplies a standalone-app manifest and auto-updates. This is not a background notification scheduler.
+
+## Current limitations and behavior to remember
+
+- Data is browser-local; there is no server sync, shared account, or automatic cross-device backup.
+- Scheduled recurrence and reminder evaluation require TaskForge to remain open. They are not background push notifications when the browser is closed.
+- Browser notification permissions are origin-specific (for example, `localhost` and `127.0.0.1` are different sites). A denied permission blocks OS notifications, but in-app toast fallback remains available.
+- Notifications use the browser's local Notification API; there is no Web Push subscription/server or notification delivery while the app is closed.
+- Project names map to task group IDs internally.
+- Recurring task schedules update the same task record/card; completion history is not kept as a separate task per occurrence.
+- JSON export is the recovery path before deleting a workspace or resetting app data.

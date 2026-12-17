@@ -4,6 +4,8 @@ TaskForge is a React + Vite task management app for teams and individual workflo
 
 **Author:** Uday Kiran darla - udaykirandarla2002@gmail.com
 
+For the full feature catalogue, interaction flows, data model, and architecture, see the [TaskForge project guide](./overview).
+
 ## Features
 
 - Create, edit, complete, delete, and prioritize tasks
@@ -18,6 +20,7 @@ TaskForge is a React + Vite task management app for teams and individual workflo
 - See leave status in team details and assignee filters
 - Switch between dark and light themes; the selected theme is saved
 - Manage multiple workspaces and import or export JSON backups
+- Configure workspace-scoped browser reminders, daily task digests, and snoozes
 - Persist app data in browser local storage
 
 ## Dashboard preview
