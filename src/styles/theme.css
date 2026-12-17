@@ -1,5 +1,6 @@
 .app-theme-light {
     color-scheme: light;
+    background: #f8fafc;
 }
 
 .app-theme-light [class~="bg-slate-950"] {

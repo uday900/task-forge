@@ -1,5 +1,10 @@
 ﻿import { createContext, useContext, useEffect, useReducer } from "react";
 import { advanceRecurrenceDate, getNextFutureRecurrenceDate } from "../utils/recurrenceUtils";
+import {
+  getDefaultNotificationSettings,
+  normalizeNotificationSettings,
+  normalizeNotificationState,
+} from "../notifications/notificationEngine";
 
 const TaskContext = createContext();
 
@@ -36,6 +41,8 @@ const initialState = {
       teamEnabled: false,
       defaultPriority: "medium",
       defaultTaskView: "list",
+      notificationSettings: getDefaultNotificationSettings(),
+      notificationState: normalizeNotificationState(),
       team: [
       ],
       tasks: [
@@ -107,6 +114,8 @@ function collapseRepeatingTasks(state) {
 
       return {
         ...workspace,
+        notificationSettings: normalizeNotificationSettings(workspace.notificationSettings),
+        notificationState: normalizeNotificationState(workspace.notificationState),
         tasks: tasks.filter((task) =>
           !task.recurrence?.seriesId ||
           currentTaskBySeries.get(task.recurrence.seriesId)?.id === task.id
@@ -562,7 +571,32 @@ function taskReducer(state, action) {
         })),
       };
 
-    case "ADD_WORKSPACE":
+    case "SET_NOTIFICATION_SETTINGS":
+      return {
+        ...state,
+        workspaces: updateWorkspace((workspace) => ({
+          ...workspace,
+          notificationSettings: normalizeNotificationSettings({
+            ...workspace.notificationSettings,
+            ...action.payload,
+          }),
+        })),
+      };
+
+    case "SET_NOTIFICATION_STATE":
+      return {
+        ...state,
+        workspaces: state.workspaces.map((workspace) =>
+          workspace.id === action.payload.workspaceId
+            ? {
+                ...workspace,
+                notificationState: normalizeNotificationState(action.payload.notificationState),
+              }
+            : workspace
+        ),
+      };
+
+    case "ADD_WORKSPACE": {
       const newWorkspaceId = Date.now().toString();
       return {
         ...state,
@@ -574,6 +608,8 @@ function taskReducer(state, action) {
             teamEnabled: false,
             defaultPriority: "medium",
             defaultTaskView: "list",
+            notificationSettings: getDefaultNotificationSettings(),
+            notificationState: normalizeNotificationState(),
             team: [],
             groups: [],
             tasks: [],
@@ -581,6 +617,7 @@ function taskReducer(state, action) {
         ],
         selectedWorkspaceId: newWorkspaceId,
       };
+    }
 
     case "SET_ACTIVE_WORKSPACE":
       return {
@@ -680,7 +717,7 @@ function taskReducer(state, action) {
         ),
       };
 
-    case "DELETE_WORKSPACE":
+    case "DELETE_WORKSPACE": {
       const remainingWorkspaces = state.workspaces.filter(
         (workspace) => workspace.id !== state.selectedWorkspaceId
       );
@@ -689,6 +726,7 @@ function taskReducer(state, action) {
         workspaces: remainingWorkspaces.length > 0 ? remainingWorkspaces : state.workspaces,
         selectedWorkspaceId: remainingWorkspaces.length > 0 ? remainingWorkspaces[0].id : state.selectedWorkspaceId,
       };
+    }
 
     case "IMPORT_DATA":
       try {

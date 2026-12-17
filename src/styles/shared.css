@@ -1,3 +1,26 @@
+.app-theme {
+    height: 100%;
+    overflow: hidden;
+    background: #020617;
+}
+
+html,
+body,
+#root {
+    height: 100%;
+}
+
+html,
+body {
+    overflow: hidden;
+    background: #020617;
+}
+
+html:has(.app-theme-light),
+body:has(.app-theme-light) {
+    background: #f8fafc;
+}
+
 .hover-menu-trigger {
     visibility: hidden;
     opacity: 0;

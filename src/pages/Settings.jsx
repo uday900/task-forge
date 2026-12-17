@@ -4,6 +4,8 @@ import AppHeader from '../components/AppHeader';
 import Avatar from '../components/Avatar';
 import { useTasks } from '../context/TaskContext';
 import { isMemberOnLeave } from '../utils/leaveUtils';
+import { useNotifications } from '../notifications/NotificationProvider';
+import { normalizeNotificationSettings } from '../notifications/notificationEngine';
 
 const priorityLabels = {
   low: 'Low',
@@ -14,6 +16,12 @@ const priorityLabels = {
 
 export default function Settings() {
   const { state, currentWorkspace, dispatch } = useTasks();
+  const {
+    permission: notificationPermission,
+    error: notificationError,
+    requestPermission,
+    sendTestNotification,
+  } = useNotifications();
   const [editingWorkspaceName, setEditingWorkspaceName] = useState(currentWorkspace?.name || '');
   const [teamEnabled, setTeamEnabled] = useState(Boolean(currentWorkspace?.teamEnabled));
   const importInputRef = useRef(null);
@@ -21,6 +29,7 @@ export default function Settings() {
   const workspaces = state.workspaces || [];
   const team = currentWorkspace?.team || [];
   const tasks = currentWorkspace?.tasks || [];
+  const notificationSettings = normalizeNotificationSettings(currentWorkspace?.notificationSettings);
   const membersAway = team.filter((member) => isMemberOnLeave(member));
   const activeMemberCount = team.length - membersAway.length;
   const completedTaskCount = tasks.filter((task) => task.status === 'completed').length;
@@ -123,7 +132,21 @@ export default function Settings() {
     });
   };
 
+  const updateNotificationSetting = (key, value) => {
+    dispatch({
+      type: 'SET_NOTIFICATION_SETTINGS',
+      payload: { [key]: value },
+    });
+  };
+
   const setTheme = (theme) => dispatch({ type: 'SET_THEME', payload: theme });
+  const permissionLabel = {
+    granted: 'Allowed',
+    denied: 'Blocked',
+    default: 'Not requested',
+    unsupported: 'Unsupported',
+    error: 'Unavailable',
+  }[notificationPermission] || notificationPermission;
 
   return (
     <main className="hover-scroll-area h-screen flex-1 overflow-y-auto bg-slate-950 text-white">
@@ -307,6 +330,172 @@ export default function Settings() {
                 >
                   Manage Members &amp; Leave
                 </Link>
+              </div>
+            </div>
+          </section>
+
+          <section className="settings-panel settings-notifications-panel">
+            <h2>Notifications</h2>
+            <div className="settings-panel-content">
+              <div className="settings-notification-master">
+                <div>
+                  <strong>Workspace reminders</strong>
+                  <p>
+                    Notifications only evaluate tasks in the active workspace. Scheduled reminders
+                    run while TaskForge is open; browser alerts are optional.
+                  </p>
+                </div>
+                <label className="settings-switch settings-notification-switch">
+                  <span>{notificationSettings.enabled ? 'Enabled' : 'Disabled'}</span>
+                  <input
+                    type="checkbox"
+                    checked={notificationSettings.enabled}
+                    onChange={(event) => updateNotificationSetting('enabled', event.target.checked)}
+                    aria-label="Enable workspace notifications"
+                  />
+                  <i aria-hidden="true" />
+                </label>
+              </div>
+
+              <div className="settings-notification-permission" role="status" aria-live="polite">
+                <div>
+                  <strong>Browser permission</strong>
+                  <span className={`settings-notification-permission-state is-${notificationPermission}`}>
+                    {permissionLabel}
+                  </span>
+                  <p>
+                    {notificationPermission === 'denied'
+                      ? "Browser alerts are blocked. Change this site's notification permission in your browser settings; in-app alerts remain available."
+                      : notificationPermission === 'unsupported'
+                        ? 'This browser does not support system notifications. In-app alerts remain available.'
+                        : 'In-app alerts work without browser permission. Allow permission to also receive system notifications.'}
+                  </p>
+                  {notificationError && <p className="settings-notification-error">{notificationError}</p>}
+                </div>
+                {notificationPermission === 'default' && (
+                  <button
+                    type="button"
+                    className="settings-secondary-button"
+                    onClick={() => { void requestPermission(); }}
+                  >
+                    Request permission
+                  </button>
+                )}
+              </div>
+
+              <div className="settings-notification-rules">
+                <div className="settings-notification-rule-row">
+                  <div>
+                    <strong>30 minutes before</strong>
+                    <small>Remind me as a task approaches its due time.</small>
+                  </div>
+                  <label className="settings-switch">
+                    <span className="sr-only">Enable 30-minute reminders</span>
+                    <input
+                      type="checkbox"
+                      checked={notificationSettings.before30m}
+                      onChange={(event) => updateNotificationSetting('before30m', event.target.checked)}
+                      aria-label="Enable 30-minute reminders"
+                    />
+                    <i aria-hidden="true" />
+                  </label>
+                </div>
+
+                <div className="settings-notification-rule-row">
+                  <div>
+                    <strong>5 minutes before</strong>
+                    <small>Send a final reminder shortly before the due time.</small>
+                  </div>
+                  <label className="settings-switch">
+                    <span className="sr-only">Enable 5-minute reminders</span>
+                    <input
+                      type="checkbox"
+                      checked={notificationSettings.before5m}
+                      onChange={(event) => updateNotificationSetting('before5m', event.target.checked)}
+                      aria-label="Enable 5-minute reminders"
+                    />
+                    <i aria-hidden="true" />
+                  </label>
+                </div>
+
+                <div className="settings-notification-rule-row">
+                  <div>
+                    <strong>At due time</strong>
+                    <small>Due reminders can be snoozed for 5 or 10 minutes.</small>
+                  </div>
+                  <label className="settings-switch">
+                    <span className="sr-only">Enable due-time reminders</span>
+                    <input
+                      type="checkbox"
+                      checked={notificationSettings.onDue}
+                      onChange={(event) => updateNotificationSetting('onDue', event.target.checked)}
+                      aria-label="Enable due-time reminders"
+                    />
+                    <i aria-hidden="true" />
+                  </label>
+                </div>
+
+                <div className="settings-notification-rule-row settings-notification-digest-row">
+                  <div>
+                    <strong>Daily pending tasks</strong>
+                    <small>Summarize tasks still due later today.</small>
+                  </div>
+                  <label className="settings-switch">
+                    <span className="sr-only">Enable daily pending digest</span>
+                    <input
+                      type="checkbox"
+                      checked={notificationSettings.dailyPending}
+                      onChange={(event) => updateNotificationSetting('dailyPending', event.target.checked)}
+                      aria-label="Enable daily pending digest"
+                    />
+                    <i aria-hidden="true" />
+                  </label>
+                  <label className="settings-notification-time">
+                    <span>Time</span>
+                    <input
+                      type="time"
+                      value={notificationSettings.dailyPendingTime}
+                      onChange={(event) => updateNotificationSetting('dailyPendingTime', event.target.value)}
+                      aria-label="Daily pending digest time"
+                    />
+                  </label>
+                </div>
+
+                <div className="settings-notification-rule-row settings-notification-digest-row">
+                  <div>
+                    <strong>Daily overdue tasks</strong>
+                    <small>Summarize unfinished tasks past their due time.</small>
+                  </div>
+                  <label className="settings-switch">
+                    <span className="sr-only">Enable daily overdue digest</span>
+                    <input
+                      type="checkbox"
+                      checked={notificationSettings.dailyOverdue}
+                      onChange={(event) => updateNotificationSetting('dailyOverdue', event.target.checked)}
+                      aria-label="Enable daily overdue digest"
+                    />
+                    <i aria-hidden="true" />
+                  </label>
+                  <label className="settings-notification-time">
+                    <span>Time</span>
+                    <input
+                      type="time"
+                      value={notificationSettings.dailyOverdueTime}
+                      onChange={(event) => updateNotificationSetting('dailyOverdueTime', event.target.value)}
+                      aria-label="Daily overdue digest time"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="settings-notification-test">
+                <div>
+                  <strong>Check delivery</strong>
+                  <small>Sends an immediate test to this app and, when allowed, your browser.</small>
+                </div>
+                <button type="button" className="settings-primary-button" onClick={sendTestNotification}>
+                  Send Test Notification
+                </button>
               </div>
             </div>
           </section>
