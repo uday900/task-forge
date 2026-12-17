@@ -277,6 +277,26 @@ function taskReducer(state, action) {
         })),
       };
 
+    case "UPDATE_SUBTASK":
+      return {
+        ...state,
+        workspaces: updateWorkspace((workspace) => ({
+          ...workspace,
+          tasks: workspace.tasks.map((task) =>
+            task.id === action.payload.taskId
+              ? {
+                  ...task,
+                  subtasks: (Array.isArray(task.subtasks) ? task.subtasks : []).map((subtask) =>
+                    subtask.id === action.payload.subtaskId
+                      ? { ...subtask, title: action.payload.title }
+                      : subtask
+                  ),
+                }
+              : task
+          ),
+        })),
+      };
+
     case "DELETE_SUBTASK":
       return {
         ...state,
@@ -784,7 +804,7 @@ useEffect(() => {
       "task-manager-data",
       JSON.stringify(state)
     );
-    console.log("State saved to localStorage", state);
+    console.log("State saved to localStorage");
   } catch (err) {
     console.error("Failed to save state", err);
   }

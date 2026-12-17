@@ -1,5 +1,41 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTasks } from '../context/TaskContext';
+
+const MAX_APP_DATA_CHARACTERS = 10 * 1024 * 1024;
+
+function readFileAsAttachment(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error(`Could not read "${file.name}".`));
+    reader.onabort = () => reject(new Error(`Reading "${file.name}" was cancelled.`));
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') {
+        reject(new Error(`Could not read "${file.name}" as an attachment.`));
+        return;
+      }
+
+      resolve({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        name: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        size: file.size,
+        dataUrl: reader.result,
+        addedAt: new Date().toISOString(),
+      });
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function formatFileSize(size) {
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getTaskAttachments(task) {
+  return Array.isArray(task.attachments) ? task.attachments : [];
+}
 
 const priorityConfig = {
   low: {
@@ -38,8 +74,18 @@ const taskStatusConfig = {
 export default function TaskDetails({ task, onClose, onEdit }) {
   const { currentWorkspace, state, dispatch } = useTasks();
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
+  const [editingSubtaskId, setEditingSubtaskId] = useState(null);
+  const [editedSubtaskTitle, setEditedSubtaskTitle] = useState('');
+  const [isUploadingAttachments, setIsUploadingAttachments] = useState(false);
+  const [attachmentError, setAttachmentError] = useState('');
+  const attachmentInputRef = useRef(null);
   const subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
+  const orderedSubtasks = [
+    ...subtasks.filter((subtask) => !subtask.completed),
+    ...subtasks.filter((subtask) => subtask.completed),
+  ];
   const completedSubtasks = subtasks.filter((subtask) => subtask.completed).length;
+  const attachments = getTaskAttachments(task);
 
   const handleAddSubtask = (event) => {
     event.preventDefault();
@@ -58,6 +104,71 @@ export default function TaskDetails({ task, onClose, onEdit }) {
       },
     });
     setNewSubtaskTitle('');
+  };
+
+  const handleUpdateSubtask = (event, subtaskId) => {
+    event.preventDefault();
+    const title = editedSubtaskTitle.trim();
+    if (!title) return;
+
+    dispatch({
+      type: 'UPDATE_SUBTASK',
+      payload: { taskId: task.id, subtaskId, title },
+    });
+    setEditingSubtaskId(null);
+    setEditedSubtaskTitle('');
+  };
+
+  const handleAttachmentSelection = async (event) => {
+    const files = Array.from(event.currentTarget.files || []);
+    event.currentTarget.value = '';
+    if (!files.length) return;
+
+    setAttachmentError('');
+    const estimatedAddedCharacters = files.reduce(
+      (total, file) => total + Math.ceil(file.size / 3) * 4 + file.name.length + 256,
+      0
+    );
+    if (JSON.stringify(state).length + estimatedAddedCharacters > MAX_APP_DATA_CHARACTERS) {
+      setAttachmentError('These files exceed the safe 4 MB app-data limit for browser storage. Remove existing attachments or choose smaller files.');
+      return;
+    }
+
+    setIsUploadingAttachments(true);
+    try {
+      const newAttachments = await Promise.all(files.map(readFileAsAttachment));
+      const updatedAttachments = [...attachments, ...newAttachments];
+      const nextState = {
+        ...state,
+        workspaces: state.workspaces.map((workspace) =>
+          workspace.id === currentWorkspace.id
+            ? {
+                ...workspace,
+                tasks: workspace.tasks.map((item) =>
+                  item.id === task.id ? { ...item, attachments: updatedAttachments } : item
+                ),
+              }
+            : workspace
+        ),
+      };
+
+      if (JSON.stringify(nextState).length > MAX_APP_DATA_CHARACTERS) {
+        setAttachmentError('These files exceed the safe 4 MB app-data limit for browser storage. Remove existing attachments or choose smaller files.');
+        return;
+      }
+
+      updateTask({ attachments: updatedAttachments });
+    } catch (error) {
+      setAttachmentError(error instanceof Error ? error.message : 'Could not add the selected files.');
+    } finally {
+      setIsUploadingAttachments(false);
+    }
+  };
+
+  const handleDeleteAttachment = (attachmentId) => {
+    updateTask({
+      attachments: attachments.filter((attachment) => attachment.id !== attachmentId),
+    });
   };
 
   const assignee =
@@ -312,63 +423,170 @@ export default function TaskDetails({ task, onClose, onEdit }) {
           </div>
         </section>
 
-      {/* Subtasks */}
-      <section className="task-details-subtasks">
-        <div className="task-details-subtasks-header">
-          <h2 className="task-details-eyebrow">Subtasks</h2>
-          {subtasks.length > 0 && (
-            <span className="task-details-subtask-progress">
-              {completedSubtasks}/{subtasks.length} completed
-            </span>
+        <section className="task-details-subtasks">
+          <div className="task-details-subtasks-header">
+            <h2 className="task-details-eyebrow">Subtasks</h2>
+            {subtasks.length > 0 && (
+              <span className="task-details-subtask-progress">
+                {completedSubtasks}/{subtasks.length} completed
+              </span>
+            )}
+          </div>
+
+          <form onSubmit={handleAddSubtask} className="task-details-subtask-form">
+            <input
+              type="text"
+              value={newSubtaskTitle}
+              onChange={(event) => setNewSubtaskTitle(event.target.value)}
+              placeholder="Add a subtask"
+              aria-label="New subtask title"
+            />
+            <button type="submit" disabled={!newSubtaskTitle.trim()}>Add</button>
+          </form>
+
+          {subtasks.length === 0 ? (
+            <p className="task-details-empty-subtasks">Break this task into smaller steps.</p>
+          ) : (
+            <ul className="task-details-subtask-list">
+              {orderedSubtasks.map((subtask) => (
+                <li key={subtask.id}>
+                  <button
+                    type="button"
+                    aria-label={subtask.completed ? `Mark ${subtask.title} incomplete` : `Complete ${subtask.title}`}
+                    aria-pressed={subtask.completed}
+                    onClick={() => dispatch({
+                      type: 'TOGGLE_SUBTASK',
+                      payload: { taskId: task.id, subtaskId: subtask.id },
+                    })}
+                    className={subtask.completed ? 'is-completed' : ''}
+                  >
+                    {subtask.completed ? '✓' : ''}
+                  </button>
+
+                  {editingSubtaskId === subtask.id ? (
+                    <form
+                      onSubmit={(event) => handleUpdateSubtask(event, subtask.id)}
+                      className="task-details-subtask-edit-form"
+                    >
+                      <input
+                        type="text"
+                        value={editedSubtaskTitle}
+                        onChange={(event) => setEditedSubtaskTitle(event.target.value)}
+                        aria-label={`Edit subtask title: ${subtask.title}`}
+                        autoFocus
+                      />
+                      <button type="submit" disabled={!editedSubtaskTitle.trim()}>Save</button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingSubtaskId(null);
+                          setEditedSubtaskTitle('');
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <span className={subtask.completed ? 'is-completed' : ''}>{subtask.title}</span>
+                      <button
+                        type="button"
+                        aria-label={`Edit ${subtask.title}`}
+                        onClick={() => {
+                          setEditingSubtaskId(subtask.id);
+                          setEditedSubtaskTitle(subtask.title);
+                        }}
+                        className="task-details-subtask-edit"
+                      >
+                        Edit
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    aria-label={`Delete ${subtask.title}`}
+                    onClick={() => dispatch({
+                      type: 'DELETE_SUBTASK',
+                      payload: { taskId: task.id, subtaskId: subtask.id },
+                    })}
+                    className="task-details-subtask-delete"
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
+        </section>
 
-        <form onSubmit={handleAddSubtask} className="task-details-subtask-form">
-          <input
-            type="text"
-            value={newSubtaskTitle}
-            onChange={(event) => setNewSubtaskTitle(event.target.value)}
-            placeholder="Add a subtask"
-            aria-label="New subtask title"
-          />
-          <button type="submit" disabled={!newSubtaskTitle.trim()}>Add</button>
-        </form>
+        <section className="task-details-attachments">
+          <div className="task-details-attachments-header">
+            <h2 className="task-details-eyebrow">Attachments</h2>
+            <button
+              type="button"
+              onClick={() => attachmentInputRef.current?.click()}
+              disabled={isUploadingAttachments}
+              className="task-details-attachment-upload"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="M12 16V4m0 0L7 9m5-5 5 5M5 14v5h14v-5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span>{isUploadingAttachments ? 'Adding files...' : 'Add files'}</span>
+            </button>
+            <input
+              ref={attachmentInputRef}
+              type="file"
+              multiple
+              onChange={handleAttachmentSelection}
+              aria-label="Choose task attachments"
+              className="task-details-attachment-input"
+              tabIndex={-1}
+            />
+          </div>
 
-        {subtasks.length === 0 ? (
-          <p className="task-details-empty-subtasks">Break this task into smaller steps.</p>
-        ) : (
-          <ul className="task-details-subtask-list">
-            {subtasks.map((subtask) => (
-              <li key={subtask.id}>
-                <button
-                  type="button"
-                  aria-label={subtask.completed ? `Mark ${subtask.title} incomplete` : `Complete ${subtask.title}`}
-                  aria-pressed={subtask.completed}
-                  onClick={() => dispatch({
-                    type: 'TOGGLE_SUBTASK',
-                    payload: { taskId: task.id, subtaskId: subtask.id },
-                  })}
-                  className={subtask.completed ? 'is-completed' : ''}
-                >
-                  {subtask.completed ? '✓' : ''}
-                </button>
-                <span className={subtask.completed ? 'is-completed' : ''}>{subtask.title}</span>
-                <button
-                  type="button"
-                  aria-label={`Delete ${subtask.title}`}
-                  onClick={() => dispatch({
-                    type: 'DELETE_SUBTASK',
-                    payload: { taskId: task.id, subtaskId: subtask.id },
-                  })}
-                  className="task-details-subtask-delete"
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          <p className="task-details-attachment-note">
+            Files are saved with this task and included in workspace backups.
+          </p>
+
+          {attachmentError && (
+            <p className="task-details-attachment-error" role="alert">{attachmentError}</p>
+          )}
+
+          {attachments.length === 0 ? (
+            <p className="task-details-empty-attachments">No files attached yet.</p>
+          ) : (
+            <ul className="task-details-attachment-list">
+              {attachments.map((attachment) => (
+                <li key={attachment.id}>
+                  {typeof attachment.dataUrl === 'string' ? (
+                    <a
+                      href={attachment.dataUrl}
+                      download={attachment.name}
+                      className="task-details-attachment-link"
+                    >
+                      <span>{attachment.name}</span>
+                      <small>{formatFileSize(Number(attachment.size) || 0)}</small>
+                    </a>
+                  ) : (
+                    <span className="task-details-attachment-link">
+                      <span>{attachment.name}</span>
+                      <small>{formatFileSize(Number(attachment.size) || 0)}</small>
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${attachment.name}`}
+                    onClick={() => handleDeleteAttachment(attachment.id)}
+                    className="task-details-attachment-remove"
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </div>
   );

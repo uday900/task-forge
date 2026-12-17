@@ -9,6 +9,8 @@ For the full feature catalogue, interaction flows, data model, and architecture,
 ## Features
 
 - Create, edit, complete, delete, and prioritize tasks
+- Add, rename, complete, and delete subtasks; completed subtasks sort last
+- Attach, download, and remove files on task details; attachments are included in JSON backups (4 MB app-data safety limit)
 - Schedule one-time tasks or recurring daily, weekly, monthly, or every-X-day tasks; daily, weekly, and monthly series continue on completion, while every-X-day tasks create X repeat occurrences
 - Pin up to three active tasks and quickly select, complete, or delete multiple tasks
 - Clear completed tasks by date range, with a permanent-delete confirmation

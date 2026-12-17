@@ -29,6 +29,10 @@ const statusConfig = {
   completed: { label: 'Completed', className: 'bg-green-500/10 text-green-300' },
 };
 
+function getTaskAttachmentCount(task) {
+  return Array.isArray(task.attachments) ? task.attachments.length : 0;
+}
+
 export default function TaskCard({
   task,
   overdueLabel,
@@ -135,6 +139,7 @@ export default function TaskCard({
     : null;
   const subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
   const completedSubtasks = subtasks.filter((subtask) => subtask.completed).length;
+  const attachmentCount = getTaskAttachmentCount(task);
   const taskGroup = currentWorkspace?.groups?.find((group) => group.id === task.groupId);
   const recurrence = task.recurrence?.seriesId ? task.recurrence : null;
   const repeatLabel = recurrence?.frequency === 'daily'
@@ -307,6 +312,19 @@ export default function TaskCard({
             title={`${completedSubtasks} of ${subtasks.length} subtasks completed`}
           >
             {completedSubtasks}/{subtasks.length} subtasks
+          </span>
+        )}
+
+        {attachmentCount > 0 && (
+          <span
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-slate-400"
+            title={`${attachmentCount} attachment${attachmentCount === 1 ? '' : 's'}`}
+            aria-label={`${attachmentCount} attachment${attachmentCount === 1 ? '' : 's'}`}
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="m8 12.5 6.7-6.7a3 3 0 0 1 4.2 4.2l-8.5 8.5a5 5 0 0 1-7.1-7.1l8.5-8.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {attachmentCount}
           </span>
         )}
 

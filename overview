@@ -48,7 +48,8 @@ A task can have:
 - A status: Open, In Progress, On Hold, or Completed
 - A priority: Low, Medium, High, or Urgent
 - An optional project, team assignee, and recurring schedule
-- Up to any number of subtasks, each independently completable
+- Up to any number of subtasks, each editable, deletable, and independently completable; completed subtasks display last
+- File attachments stored with the task and included in workspace JSON backups (4 MB app-data safety limit)
 - A pin state (at most three active tasks can be pinned in one workspace)
 
 Due dates are stored as timestamps. Tasks without a due date are treated as upcoming. Completed tasks record `completedAt`; putting a task on hold records the prior status so Resume can restore it.
@@ -68,7 +69,7 @@ Due dates are stored as timestamps. Tasks without a due date are treated as upco
 3. Optionally select a repeat schedule.
 4. Save to dispatch an add/update action; the task list updates and the complete app state is persisted locally.
 
-Clicking a task opens its right-side details view. From there, users can change status, priority, assignee, pin state, add/toggle/delete subtasks, edit, or delete the task. Deleting a repeating task asks for confirmation and stops that schedule.
+Clicking a task opens its right-side details view. From there, users can change status, priority, assignee, pin state, add/edit/complete/delete subtasks, attach and download files, edit the task, or delete it. Completed subtasks are grouped after active ones. Deleting a repeating task asks for confirmation and stops that schedule.
 
 ### 3. Complete, pause, reopen, or remove tasks
 
@@ -135,7 +136,7 @@ The sidebar also shows an Important count (unfinished High/Urgent tasks) and, wh
 
 ### 10. Backup and restore
 
-**Export JSON Data** downloads the profile, all workspaces, and selected-workspace state. This includes tasks, projects, team details, workspace preferences, and notification configuration/state. **Import JSON Data** reads a JSON backup, normalizes older task status/recurrence/notification data, and updates the saved app state. Keep backups outside the browser: clearing site data removes the local copy.
+**Export JSON Data** downloads the profile, all workspaces, and selected-workspace state. This includes tasks, task attachments, projects, team details, workspace preferences, and notification configuration/state. **Import JSON Data** reads a JSON backup, normalizes older task status/recurrence/notification data, and updates the saved app state. Keep backups outside the browser: clearing site data removes the local copy.
 
 ## How the code is organized
 
