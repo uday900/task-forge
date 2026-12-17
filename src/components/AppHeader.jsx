@@ -37,11 +37,11 @@ function ProfileMenu() {
         aria-expanded={open}
         className="nav-profile-button"
       >
-        <Avatar name={user?.name || 'Guest User'} size="sm" />
+        <Avatar name={user?.name || 'Guest User'} size="md" />
       </button>
 
       {open && (
-        <div role="menu" className="nav-profile-menu absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-slate-700 bg-slate-800 p-2 shadow-xl">
+        <div role="menu" className="nav-profile-menu absolute right-0 top-full z-50 mt-2 w-60 rounded-xl  bg-slate-800 p-2 shadow-xl">
           <div className="flex items-center gap-3 border-b border-slate-700 px-2 py-3">
             <Avatar name={user?.name || 'Guest User'} />
             <div className="min-w-0">
@@ -53,7 +53,7 @@ function ProfileMenu() {
             to="/settings"
             role="menuitem"
             onClick={() => setOpen(false)}
-            className="mt-2 flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-200 no-underline hover:bg-slate-700"
+            className="mt-2 flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-white text-slate-200 no-underline hover:bg-slate-700"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4">
               <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />

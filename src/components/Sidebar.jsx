@@ -237,7 +237,7 @@ export default function Sidebar() {
           </button>
 
           {showWorkspaceMenu && (
-            <div className="workspace-switcher-menu" role="menu">
+            <div className="workspace-switcher-menu custom-border" role="menu">
               <p className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
                 Workspaces
               </p>
@@ -272,7 +272,8 @@ export default function Sidebar() {
               <Link
                 to="/settings"
                 onClick={() => setShowWorkspaceMenu(false)}
-                className="mt-2 flex items-center gap-2 rounded-lg px-2 py-2 text-sm text-indigo-300 transition-colors hover:bg-slate-800 text-decoration-none"
+                className="mt-2 flex items-center gap-2 rounded-lg px-2 py-2 
+                text-sm text-white transition-colors hover:bg-slate-800 hover:text-blue-300 text-decoration-none"
               >
                 <span aria-hidden="true">+</span>
                 Create new workspace

@@ -40,17 +40,6 @@ const initialState = {
       ],
       tasks: [
         {
-    "id": "179749207sdfwr-sxnfxtwxg3",
-    "status": "open",
-    "createdAt": "2026-09-17T07:21:10.989Z",
-    "title": "Over due task2",
-    "description": "",
-    "priority": "medium",
-    "dueDate": "2026-12-15T12:51",
-    "assignedTo": null,
-    "groupId": null,
-    "onHoldSince": null,
-    "completedAt": null
 }
       ],
     },
