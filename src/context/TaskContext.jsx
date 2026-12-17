@@ -1,4 +1,5 @@
 ﻿import { createContext, useContext, useEffect, useReducer } from "react";
+import { advanceRecurrenceDate, getNextFutureRecurrenceDate } from "../utils/recurrenceUtils";
 
 const TaskContext = createContext();
 
@@ -55,6 +56,95 @@ const initialState = {
   ],
 };
 
+function collapseRepeatingTasks(state) {
+  if (!Array.isArray(state?.workspaces)) return state;
+
+  return {
+    ...state,
+    workspaces: state.workspaces.map((workspace) => {
+      const currentTaskBySeries = new Map();
+      const tasks = Array.isArray(workspace.tasks) ? workspace.tasks : [];
+
+      tasks.forEach((task) => {
+        const recurrence = task.recurrence;
+        if (!recurrence?.seriesId) return;
+
+        const currentTask = currentTaskBySeries.get(recurrence.seriesId);
+        const occurrence = Number(recurrence.occurrence) || 1;
+        const currentOccurrence = Number(currentTask?.recurrence?.occurrence) || 1;
+        if (
+          !currentTask ||
+          occurrence > currentOccurrence ||
+          (occurrence === currentOccurrence && currentTask.completed && !task.completed)
+        ) {
+          currentTaskBySeries.set(recurrence.seriesId, task);
+        }
+      });
+
+      return {
+        ...workspace,
+        tasks: tasks.filter((task) =>
+          !task.recurrence?.seriesId ||
+          currentTaskBySeries.get(task.recurrence.seriesId)?.id === task.id
+        ),
+      };
+    }),
+  };
+}
+
+function completeTasks(tasks, taskIds, completedAt) {
+  let updatedTasks = tasks;
+
+  taskIds.forEach((taskId) => {
+    const task = updatedTasks.find((item) => item.id === taskId);
+    if (!task || task.completed) return;
+
+    const recurrence = task.recurrence;
+    let updatedRecurrence = recurrence;
+    if (
+      recurrence?.seriesId &&
+      recurrence.nextDueAt &&
+      !(recurrence.frequency === "custom" && recurrence.remainingRepeats <= 0)
+    ) {
+      const nextDueDate = getNextFutureRecurrenceDate(recurrence, new Date(completedAt));
+      if (!Number.isNaN(nextDueDate.getTime())) {
+        updatedRecurrence = {
+          ...recurrence,
+          nextDueAt: nextDueDate.toISOString(),
+        };
+      }
+    }
+
+    updatedTasks = updatedTasks.map((item) =>
+      item.id === taskId
+        ? {
+            ...item,
+            completed: true,
+            completedAt,
+            pinned: false,
+            onHold: false,
+            onHoldSince: null,
+            ...(updatedRecurrence && { recurrence: updatedRecurrence }),
+          }
+        : item
+    );
+  });
+
+  return updatedTasks;
+}
+
+function deleteTasksAndSeries(tasks, taskIds) {
+  const taskIdSet = new Set(taskIds);
+  const seriesIds = new Set(
+    tasks
+      .filter((task) => taskIdSet.has(task.id) && task.recurrence?.seriesId)
+      .map((task) => task.recurrence.seriesId)
+  );
+  return tasks.filter(
+    (task) => !taskIdSet.has(task.id) && !seriesIds.has(task.recurrence?.seriesId)
+  );
+}
+
 function taskReducer(state, action) {
   const workspaceIndex = state.workspaces.findIndex(
     (workspace) => workspace.id === state.selectedWorkspaceId
@@ -91,7 +181,7 @@ function taskReducer(state, action) {
           ...workspace,
           tasks: [
             {
-              id: Date.now().toString(),
+              id: action.payload.id || Date.now().toString(),
               completed: false,
               createdAt: new Date().toISOString(),
               ...action.payload,
@@ -106,18 +196,134 @@ function taskReducer(state, action) {
         ...state,
         workspaces: updateWorkspace((workspace) => ({
           ...workspace,
+          tasks: workspace.tasks.map((task) => {
+            if (task.id !== action.payload.id) return task;
+            const updatedTask = { ...task, ...action.payload };
+            if (action.payload.recurrence === null) delete updatedTask.recurrence;
+            return updatedTask;
+          }),
+        })),
+      };
+
+    case "ADD_SUBTASK":
+      return {
+        ...state,
+        workspaces: updateWorkspace((workspace) => ({
+          ...workspace,
           tasks: workspace.tasks.map((task) =>
-            task.id === action.payload.id ? { ...task, ...action.payload } : task
+            task.id === action.payload.taskId
+              ? {
+                  ...task,
+                  subtasks: [
+                    ...(Array.isArray(task.subtasks) ? task.subtasks : []),
+                    action.payload.subtask,
+                  ],
+                }
+              : task
           ),
         })),
       };
+
+    case "TOGGLE_SUBTASK":
+      return {
+        ...state,
+        workspaces: updateWorkspace((workspace) => ({
+          ...workspace,
+          tasks: workspace.tasks.map((task) =>
+            task.id === action.payload.taskId
+              ? {
+                  ...task,
+                  subtasks: (Array.isArray(task.subtasks) ? task.subtasks : []).map((subtask) =>
+                    subtask.id === action.payload.subtaskId
+                      ? { ...subtask, completed: !subtask.completed }
+                      : subtask
+                  ),
+                }
+              : task
+          ),
+        })),
+      };
+
+    case "DELETE_SUBTASK":
+      return {
+        ...state,
+        workspaces: updateWorkspace((workspace) => ({
+          ...workspace,
+          tasks: workspace.tasks.map((task) =>
+            task.id === action.payload.taskId
+              ? {
+                  ...task,
+                  subtasks: (Array.isArray(task.subtasks) ? task.subtasks : []).filter(
+                    (subtask) => subtask.id !== action.payload.subtaskId
+                  ),
+                }
+              : task
+          ),
+        })),
+      };
+
+    case "PROCESS_DUE_RECURRENCES": {
+      const now = new Date(action.payload);
+      if (Number.isNaN(now.getTime())) return state;
+
+      let changed = false;
+      const workspaces = state.workspaces.map((workspace) => ({
+        ...workspace,
+        tasks: workspace.tasks.map((task) => {
+          const recurrence = task.recurrence;
+          if (
+            !task.completed ||
+            !recurrence?.seriesId ||
+            !recurrence.nextDueAt ||
+            (recurrence.frequency === "custom" && recurrence.remainingRepeats <= 0)
+          ) {
+            return task;
+          }
+
+          const dueDate = new Date(recurrence.nextDueAt);
+          if (Number.isNaN(dueDate.getTime()) || dueDate > now) return task;
+
+          const followingDueDate = advanceRecurrenceDate(dueDate, recurrence);
+          if (!followingDueDate || Number.isNaN(followingDueDate.getTime())) {
+            console.error("Cannot advance repeating task schedule:", task.id);
+            return task;
+          }
+
+          changed = true;
+          return {
+            ...task,
+            completed: false,
+            completedAt: null,
+            dueDate: dueDate.toISOString(),
+            onHold: false,
+            onHoldSince: null,
+            recurrence: {
+              ...recurrence,
+              occurrence: (recurrence.occurrence || 1) + 1,
+              remainingRepeats: recurrence.frequency === "custom"
+                ? Math.max(0, Number(recurrence.remainingRepeats) - 1)
+                : null,
+              nextDueAt: followingDueDate.toISOString(),
+            },
+            ...(Array.isArray(task.subtasks) && {
+              subtasks: task.subtasks.map((subtask) => ({
+                ...subtask,
+                completed: false,
+              })),
+            }),
+          };
+        }),
+      }));
+
+      return changed ? { ...state, workspaces } : state;
+    }
 
     case "DELETE_TASK":
       return {
         ...state,
         workspaces: updateWorkspace((workspace) => ({
           ...workspace,
-          tasks: workspace.tasks.filter((task) => task.id !== action.payload),
+          tasks: deleteTasksAndSeries(workspace.tasks, [action.payload]),
         })),
       };
 
@@ -130,22 +336,80 @@ function taskReducer(state, action) {
         })),
       };
 
-    case "TOGGLE_TASK":
+    case "DELETE_COMPLETED_TASKS":
       return {
         ...state,
         workspaces: updateWorkspace((workspace) => ({
           ...workspace,
-          tasks: workspace.tasks.map((task) =>
-            task.id === action.payload
-              ? {
-                  ...task,
-                  completed: !task.completed,
-                  onHold: false,
-                  onHoldSince: null,
-                }
-              : task
+          tasks: workspace.tasks.filter(
+            (task) => !action.payload.includes(task.id)
           ),
         })),
+      };
+
+    case "BULK_DELETE_TASKS":
+      return {
+        ...state,
+        workspaces: updateWorkspace((workspace) => ({
+          ...workspace,
+          tasks: deleteTasksAndSeries(workspace.tasks, action.payload),
+        })),
+      };
+
+    case "BULK_COMPLETE_TASKS":
+      return {
+        ...state,
+        workspaces: updateWorkspace((workspace) => ({
+          ...workspace,
+          tasks: completeTasks(workspace.tasks, action.payload, new Date().toISOString()),
+        })),
+      };
+
+    case "PIN_TASK":
+      return {
+        ...state,
+        workspaces: updateWorkspace((workspace) => {
+          const task = workspace.tasks.find((item) => item.id === action.payload);
+          if (!task || task.completed) return workspace;
+          if (!task.pinned && workspace.tasks.filter((item) => item.pinned && !item.completed).length >= 3) {
+            return workspace;
+          }
+          return {
+            ...workspace,
+            tasks: workspace.tasks.map((item) =>
+              item.id === action.payload ? { ...item, pinned: !item.pinned } : item
+            ),
+          };
+        }),
+      };
+
+    case "TOGGLE_TASK":
+      return {
+        ...state,
+        workspaces: updateWorkspace((workspace) => {
+          const task = workspace.tasks.find((item) => item.id === action.payload);
+          if (!task) return workspace;
+          if (task.completed) {
+            return {
+              ...workspace,
+              tasks: workspace.tasks.map((item) =>
+                item.id === action.payload
+                  ? {
+                      ...item,
+                      completed: false,
+                      completedAt: null,
+                      onHold: false,
+                      onHoldSince: null,
+                    }
+                  : item
+              ),
+            };
+          }
+          return {
+            ...workspace,
+            tasks: completeTasks(workspace.tasks, [action.payload], new Date().toISOString()),
+          };
+        }),
       };
 
     case "TOGGLE_TASK_HOLD":
@@ -191,6 +455,7 @@ function taskReducer(state, action) {
       return {
         ...state,
         editingTaskId: action.payload,
+        showTaskModal: true,
       };
 
     case "STOP_EDITING_TASK":
@@ -289,10 +554,10 @@ function taskReducer(state, action) {
     case "IMPORT_DATA":
       try {
         const imported = JSON.parse(action.payload);
-        return {
+        return collapseRepeatingTasks({
           ...state,
           ...imported,
-        };
+        });
       } catch (error) {
         console.error('Failed to import data:', error);
         return state;
@@ -314,7 +579,7 @@ export function TaskProvider({ children }) {
 
       if (!saved) return initialState;
 
-      return JSON.parse(saved);
+      return collapseRepeatingTasks(JSON.parse(saved));
     } catch (err) {
       console.error("Failed to load saved state", err);
       return initialState;
@@ -325,6 +590,17 @@ const [state, dispatch] = useReducer(
     initialState,
     loadState
   ); 
+useEffect(() => {
+  const processDueRecurrences = () => dispatch({
+    type: "PROCESS_DUE_RECURRENCES",
+    payload: new Date().toISOString(),
+  });
+
+  processDueRecurrences();
+  const intervalId = window.setInterval(processDueRecurrences, 15_000);
+  return () => window.clearInterval(intervalId);
+}, [dispatch]);
+
   useEffect(() => {
   try {
     localStorage.setItem(

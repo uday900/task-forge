@@ -1,0 +1,9 @@
+Name: Task Forge
+
+Purpose: To manage tasks properly with reminders
+
+
+Features:
+Tasks:
+- Add, update, delete a task
+- A Task can have title, description, due date, created date, status, priority, 

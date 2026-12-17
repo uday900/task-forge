@@ -1,16 +1,24 @@
 ﻿import { useState } from 'react';
 import { useTasks } from '../context/TaskContext';
+import { getFirstRecurrenceDate, toLocalDateTimeValue } from '../utils/recurrenceUtils';
 
 export default function TaskForm({ onClose, task }) {
   const { currentWorkspace, dispatch, state } = useTasks();
   const team = currentWorkspace?.team || [];
+  const defaultEffectiveAt = toLocalDateTimeValue(new Date());
 
   const [form, setForm] = useState({
     title: task?.title || '',
     description: task?.description || '',
     priority: task?.priority || 'medium',
-    deadline: task?.dueDate || '',
+    deadline: toLocalDateTimeValue(task?.dueDate),
     assignee: task?.assignedTo || '',
+    repeatFrequency: task?.recurrence?.frequency || 'none',
+    repeatInterval: task?.recurrence?.interval || 2,
+    repeatTime: task?.recurrence?.time || '00:00',
+    repeatWeekday: String(task?.recurrence?.weekday ?? new Date().getDay()),
+    repeatMonthDay: String(task?.recurrence?.dayOfMonth || 1),
+    effectiveAt: toLocalDateTimeValue(task?.recurrence?.effectiveAt) || defaultEffectiveAt,
   });
 
   const [titleError, setTitleError] = useState(false);
@@ -25,6 +33,40 @@ export default function TaskForm({ onClose, task }) {
 
     setTitleError(false);
 
+    const createdAt = new Date().toISOString();
+    const seriesId = task?.recurrence?.seriesId || task?.id ||
+      `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    let recurrence = null;
+    if (form.repeatFrequency !== 'none') {
+      const interval = form.repeatFrequency === 'custom'
+        ? Math.max(1, Math.floor(Number(form.repeatInterval) || 1))
+        : 1;
+      const occurrence = task?.recurrence?.occurrence || 1;
+      recurrence = {
+        seriesId,
+        frequency: form.repeatFrequency,
+        interval,
+        time: form.repeatTime,
+        weekday: Number(form.repeatWeekday),
+        dayOfMonth: Number(form.repeatMonthDay),
+        effectiveAt: form.repeatFrequency === 'custom'
+          ? new Date(form.effectiveAt).toISOString()
+          : createdAt,
+        nextDueAt: null,
+        occurrence,
+        remainingRepeats: form.repeatFrequency === 'custom'
+          ? Math.max(0, interval - occurrence + 1)
+          : null,
+      };
+      const editedDueDate = task && form.deadline
+        ? new Date(form.deadline).toISOString()
+        : task?.dueDate;
+      const recurrenceAnchor = task
+        ? editedDueDate || task.createdAt || createdAt
+        : createdAt;
+      recurrence.nextDueAt = getFirstRecurrenceDate(recurrenceAnchor, recurrence).toISOString();
+    }
+
     if (task) {
       // Edit mode - update existing task
       dispatch({
@@ -36,18 +78,21 @@ export default function TaskForm({ onClose, task }) {
           priority: form.priority,
           dueDate: form.deadline || null,
           assignedTo: form.assignee || null,
+          recurrence,
         },
       });
     } else {
-      // Create mode - add new task
       dispatch({
         type: 'ADD_TASK',
         payload: {
-          title: form.title,
+          id: recurrence ? `${seriesId}-1` : seriesId,
+          createdAt,
+          title: form.title.trim(),
           description: form.description,
           priority: form.priority,
-          dueDate: form.deadline || null,
+          dueDate: form.deadline ? new Date(form.deadline).toISOString() : null,
           assignedTo: form.assignee || null,
+          ...(recurrence && { recurrence }),
         },
       });
     }
@@ -59,6 +104,12 @@ export default function TaskForm({ onClose, task }) {
         priority: 'medium',
         deadline: '',
         assignee: '',
+        repeatFrequency: 'none',
+        repeatInterval: 2,
+        repeatTime: '00:00',
+        repeatWeekday: String(new Date().getDay()),
+        repeatMonthDay: '1',
+        effectiveAt: toLocalDateTimeValue(new Date()),
       });
     }
 
@@ -208,7 +259,7 @@ export default function TaskForm({ onClose, task }) {
             onChange={(e) => setForm({ ...form, assignee: e.target.value })}
           >
             <option value="">Select an assignee</option>
-            <option value={state.user.id}>Assign to me</option>
+            <option value={state.user?.id || 'self'}>Assign to me</option>
 
             {team.map((member) => (
               <option key={member.id} value={member.id}>
@@ -218,6 +269,122 @@ export default function TaskForm({ onClose, task }) {
           </select>
         </div>
       )}
+
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label className="mb-2 block text-sm text-slate-400">Repeat</label>
+            <select
+              className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-white outline-none"
+              value={form.repeatFrequency}
+              onChange={(e) => setForm({ ...form, repeatFrequency: e.target.value })}
+            >
+              <option value="none">Does not repeat</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="custom">Every X days</option>
+            </select>
+          </div>
+          {isEditMode && (
+            <p className="self-end pb-3 text-xs text-slate-500">
+              Repeat changes update this task&apos;s schedule.
+            </p>
+          )}
+          {form.repeatFrequency === 'daily' && (
+            <div>
+              <label className="mb-2 block text-sm text-slate-400">Repeat time</label>
+              <input
+                type="time"
+                required
+                className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-white outline-none"
+                value={form.repeatTime}
+                onChange={(e) => setForm({ ...form, repeatTime: e.target.value })}
+              />
+            </div>
+          )}
+          {form.repeatFrequency === 'weekly' && (
+            <>
+              <div>
+                <label className="mb-2 block text-sm text-slate-400">Repeat on</label>
+                <select
+                  className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-white outline-none"
+                  value={form.repeatWeekday}
+                  onChange={(e) => setForm({ ...form, repeatWeekday: e.target.value })}
+                >
+                  {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((day, index) => (
+                    <option key={day} value={index}>{day}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-2 block text-sm text-slate-400">Repeat time</label>
+                <input
+                  type="time"
+                  required
+                  className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-white outline-none"
+                  value={form.repeatTime}
+                  onChange={(e) => setForm({ ...form, repeatTime: e.target.value })}
+                />
+              </div>
+            </>
+          )}
+          {form.repeatFrequency === 'monthly' && (
+            <>
+              <div>
+                <label className="mb-2 block text-sm text-slate-400">Repeat on day</label>
+                <select
+                  className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-white outline-none"
+                  value={form.repeatMonthDay}
+                  onChange={(e) => setForm({ ...form, repeatMonthDay: e.target.value })}
+                >
+                  {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => (
+                    <option key={day} value={day}>{day}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-2 block text-sm text-slate-400">Repeat time</label>
+                <input
+                  type="time"
+                  required
+                  className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-white outline-none"
+                  value={form.repeatTime}
+                  onChange={(e) => setForm({ ...form, repeatTime: e.target.value })}
+                />
+              </div>
+            </>
+          )}
+          {form.repeatFrequency === 'custom' && (
+            <>
+              <div>
+                <label className="mb-2 block text-sm text-slate-400">Days between repeats</label>
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  required
+                  className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-white outline-none"
+                  value={form.repeatInterval}
+                  onChange={(e) => setForm({ ...form, repeatInterval: e.target.value })}
+                />
+                <p className="mt-1 text-xs text-slate-500">
+                  The task will repeat this many times after the first occurrence.
+                </p>
+              </div>
+              <div>
+                <label className="mb-2 block text-sm text-slate-400">Effective date and time</label>
+                <input
+                  type="datetime-local"
+                  required
+                  className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-white outline-none"
+                  value={form.effectiveAt}
+                  onChange={(e) => setForm({ ...form, effectiveAt: e.target.value })}
+                />
+                <p className="mt-1 text-xs text-slate-500">Defaults to the task creation time.</p>
+              </div>
+            </>
+          )}
+        </div>
 
       {/* Actions */}
       <div className="flex gap-3">

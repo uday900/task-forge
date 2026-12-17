@@ -1,4 +1,5 @@
 ﻿import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTasks } from "../context/TaskContext";
 import Avatar from "./Avatar";
 
@@ -21,11 +22,19 @@ const priorityConfig = {
   },
 };
 
-export default function TaskCard({ task, overdueLabel }) {
+export default function TaskCard({
+  task,
+  overdueLabel,
+  selectionMode = false,
+  selected = false,
+  onSelectTask,
+}) {
   const { currentWorkspace, dispatch } = useTasks();
   const [localCompleted, setLocalCompleted] = useState(task.completed);
   const [isRemoving, setIsRemoving] = useState(false);
+  const [contextMenu, setContextMenu] = useState(null);
   const removeTimeout = useRef(null);
+  const contextMenuRef = useRef(null);
 
   useEffect(() => {
     setLocalCompleted(task.completed);
@@ -39,6 +48,23 @@ export default function TaskCard({ task, overdueLabel }) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!contextMenu) return undefined;
+    const closeMenu = (event) => {
+      if (contextMenuRef.current?.contains(event.target)) return;
+      setContextMenu(null);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') closeMenu();
+    };
+    document.addEventListener('pointerdown', closeMenu);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeMenu);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [contextMenu]);
+
   const assignee = currentWorkspace?.team?.find(
     (member) => member.id === task.assignedTo
   ) || (task.assignedTo === "self" ? { name: "You" } : null);
@@ -48,11 +74,68 @@ export default function TaskCard({ task, overdueLabel }) {
     priorityConfig[task.priority] || priorityConfig.medium;
 
   const handleTaskClick = () => {
+    if (selectionMode && !task.completed) {
+      onSelectTask?.(task.id);
+      return;
+    }
     dispatch({
       type: "SELECT_TASK",
       payload: task.id,
     });
   };
+
+  const openContextMenu = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setContextMenu({
+      x: Math.max(0, Math.min(event.clientX, window.innerWidth - 180)),
+      y: Math.max(0, Math.min(event.clientY, window.innerHeight - 210)),
+    });
+  };
+
+  const handleMenuAction = (action) => {
+    setContextMenu(null);
+    if (action === 'select') {
+      onSelectTask?.(task.id);
+    } else if (action === 'delete') {
+      const message = task.recurrence?.seriesId
+        ? 'Delete this repeating task and stop its schedule? This action cannot be undone.'
+        : 'Delete this task? This action cannot be undone.';
+      if (window.confirm(message)) {
+        dispatch({ type: 'DELETE_TASK', payload: task.id });
+      }
+    } else if (action === 'edit') {
+      dispatch({ type: 'START_EDITING_TASK', payload: task.id });
+    } else if (action === 'complete') {
+      dispatch({ type: 'TOGGLE_TASK', payload: task.id });
+    } else if (action === 'pin') {
+      dispatch({ type: 'PIN_TASK', payload: task.id });
+    }
+  };
+
+  const pinnedCount = currentWorkspace?.tasks?.filter((item) => item.pinned && !item.completed).length || 0;
+  const canPin = task.pinned || pinnedCount < 3;
+  const dateLabel = task.dueDate
+    ? new Date(task.dueDate).toLocaleString([], {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+    : null;
+  const subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
+  const completedSubtasks = subtasks.filter((subtask) => subtask.completed).length;
+  const recurrence = task.recurrence?.seriesId ? task.recurrence : null;
+  const repeatLabel = recurrence?.frequency === 'daily'
+    ? `Repeats daily at ${recurrence.time}`
+    : recurrence?.frequency === 'weekly'
+      ? `Repeats weekly on ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][recurrence.weekday]} at ${recurrence.time}`
+      : recurrence?.frequency === 'monthly'
+        ? `Repeats monthly on day ${recurrence.dayOfMonth} at ${recurrence.time}`
+        : recurrence?.frequency === 'custom'
+          ? `Repeats every ${recurrence.interval} day${recurrence.interval === 1 ? '' : 's'}`
+          : null;
 
   return (
     <div
@@ -70,14 +153,20 @@ export default function TaskCard({ task, overdueLabel }) {
         transform-gpu
         cursor-pointer
         bg-sky-700/10
+        ${selected ? 'ring-2 ring-blue-400 bg-blue-500/10' : ''}
         ${isRemoving ? 'translate-x-6 opacity-0 scale-95' : ''}
         ${task.completed ? 'translate-x-2 opacity-70 grayscale-[.18] hover:bg-sky-700/10' : 'hover:bg-sky-700/20'}
       `}
       onClick={handleTaskClick}
+      onContextMenu={openContextMenu}
     >
       <button
         onClick={(e) => {
           e.stopPropagation();
+          if (selectionMode && !task.completed) {
+            onSelectTask?.(task.id);
+            return;
+          }
           if (isRemoving) return;
           setLocalCompleted((value) => !value);
           setIsRemoving(true);
@@ -104,7 +193,9 @@ export default function TaskCard({ task, overdueLabel }) {
           ${localCompleted ? 'border-blue-500 bg-blue-500 text-white scale-105' : 'border-slate-500 hover:border-slate-300 hover:scale-110'}
         `}
       >
-        {localCompleted ? (
+        {selectionMode && !task.completed && selected ? (
+          <span className="text-sm font-bold text-white">✓</span>
+        ) : localCompleted ? (
           <svg
             xmlns="http://www.w3.org/2000/svg"
             className="h-3 w-3"
@@ -123,7 +214,11 @@ export default function TaskCard({ task, overdueLabel }) {
       </button>
 
       <div className="flex-1 min-w-0">
-        <p
+        <div className="flex items-center gap-2">
+          {task.pinned && !task.completed && (
+            <span className="text-amber-400" title="Pinned task" aria-label="Pinned task">📌</span>
+          )}
+          <p
           className={`
             text-[14px]
             leading-5
@@ -136,12 +231,25 @@ export default function TaskCard({ task, overdueLabel }) {
           `}
         >
           {task.title}
-        </p>
+          </p>
+        </div>
 
-        <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-          {task.dueDate && (
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+          {dateLabel ? (
+            <span>{dateLabel}</span>
+          ) : !task.assignedTo && task.description ? (
+            <span title={task.description}>{task.description.slice(0, 10)}{task.description.length > 10 ? '…' : ''}</span>
+          ) : null}
+
+          {subtasks.length > 0 && (
             <span>
-              {new Date(task.dueDate).toLocaleDateString()}
+              {completedSubtasks}/{subtasks.length} {subtasks.length === 1 ? 'subtask' : 'subtasks'}
+            </span>
+          )}
+
+          {repeatLabel && (
+            <span className="rounded-full bg-blue-500/10 px-2 py-0.5 font-medium text-blue-300">
+              {repeatLabel}
             </span>
           )}
 
@@ -176,23 +284,38 @@ export default function TaskCard({ task, overdueLabel }) {
         </span>
       </div>
 
-      {/* <button
-        onClick={(e) => {
-          e.stopPropagation();
-          if (window.confirm('Delete this task?')) {
-            dispatch({ type: 'DELETE_TASK', payload: task.id });
-          }
-        }}
-        title="Delete task"
-        className="absolute right-3 top-3 hidden h-8 w-8 items-center justify-center rounded-full bg-slate-800 text-slate-400 hover:text-rose-400 group-hover:flex"
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
-          <polyline points="3 6 5 6 21 6" />
-          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-          <path d="M10 11v6" />
-          <path d="M14 11v6" />
-        </svg>
-      </button> */}
+      {contextMenu && createPortal(
+        <div
+          ref={contextMenuRef}
+          className="fixed z-[100] min-w-40 rounded-xl bg-slate-800 p-1 shadow-xl"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onClick={(event) => event.stopPropagation()}
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          {!task.completed && (
+            <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm text-white hover:bg-slate-700" onClick={() => handleMenuAction('select')}>
+              Select
+            </button>
+          )}
+          <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm text-white hover:bg-slate-700" onClick={() => handleMenuAction('edit')}>
+            Edit
+          </button>
+          {!task.completed && (
+            <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50" disabled={!canPin} onClick={() => handleMenuAction('pin')}>
+              {task.pinned ? 'Unpin task' : canPin ? 'Pin task' : 'Pin limit reached'}
+            </button>
+          )}
+          {!task.completed && (
+            <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm text-white hover:bg-slate-700" onClick={() => handleMenuAction('complete')}>
+              Mark as completed
+            </button>
+          )}
+          <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm  text-white text-rose-300 hover:bg-slate-700" onClick={() => handleMenuAction('delete')}>
+            Delete
+          </button>
+        </div>,
+        document.body
+      )}
     </div>
   );
 }

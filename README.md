@@ -7,6 +7,9 @@ TaskForge is a React + Vite task management app for teams and individual workflo
 ## Features
 
 - Create, edit, complete, delete, and prioritize tasks
+- Schedule one-time tasks or recurring daily, weekly, monthly, or every-X-day tasks; daily, weekly, and monthly series continue on completion, while every-X-day tasks create X repeat occurrences
+- Pin up to three active tasks and quickly select, complete, or delete multiple tasks
+- Clear completed tasks by date range, with a permanent-delete confirmation
 - Dashboard sections for overdue, upcoming, on-hold, and completed tasks
 - Put tasks on hold or resume them from task details
 - Search tasks, filter by assignee or priority, and sort by creation or due date
