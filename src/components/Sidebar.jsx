@@ -21,14 +21,14 @@ export default function Sidebar() {
   const teamWithTaskCounts = team
     .map((member) => ({
       ...member,
-      taskCount: tasks.filter((task) => task.assignedTo === member.id && !task.completed).length,
+      taskCount: tasks.filter((task) => task.assignedTo === member.id && task.status !== 'completed').length,
     }))
     .sort((a, b) => b.taskCount - a.taskCount);
 
   const importantCount = tasks.filter(
-    (task) => (task.priority === 'high' || task.priority === 'urgent') && !task.completed
+    (task) => (task.priority === 'high' || task.priority === 'urgent') && task.status !== 'completed'
   ).length;
-  const pendingTasks = tasks.filter((task) => !task.completed).length;
+  const pendingTasks = tasks.filter((task) => task.status !== 'completed').length;
 
   useEffect(() => {
     if (!groupMenu) return undefined;
@@ -130,7 +130,7 @@ export default function Sidebar() {
             {currentWorkspace.teamEnabled && (
               <div className="flex justify-between">
                 <span>My tasks</span>
-                <span>{tasks.filter((task) => task.assignedTo === user?.id && !task.completed).length}</span>
+                <span>{tasks.filter((task) => task.assignedTo === user?.id && task.status !== 'completed').length}</span>
               </div>
             )}
             <div className="flex justify-between">

@@ -31,31 +31,59 @@ const initialState = {
   workspaces: [
     {
       id: "default",
-      name: "Default workspace",
+      name: "Development",
       teamEnabled: false,
       team: [
-        // {
-        //   id: "u13",
-        //   name: "Vishnu darla",
-        //   email: "vishnudarla@darla.com",
-        //   role: "developer",
-        // }
       ],
       tasks: [
-        // {
-        //   id: "t1",
-        //   title: "Sample Task",
-        //   description: "This is a sample task",
-        //   completed: false,
-        //   createdAt: new Date().toISOString(),
-        //   priority: "high",
-        //   dueDate: null,
-        //   assignedTo: "self",
-        // }
+        {
+    "id": "179749207sdfwr-sxnfxtwxg3",
+    "status": "open",
+    "createdAt": "2026-09-17T07:21:10.989Z",
+    "title": "Over due task2",
+    "description": "",
+    "priority": "medium",
+    "dueDate": "2026-12-15T12:51",
+    "assignedTo": null,
+    "groupId": null,
+    "onHoldSince": null,
+    "completedAt": null
+}
       ],
     },
   ],
 };
+
+const validTaskStatuses = new Set(["open", "in_progress", "completed", "on_hold"]);
+
+function normalizeTaskStatus(task) {
+  const {
+    completed: legacyCompleted,
+    onHold: legacyOnHold,
+    statusBeforeHold: legacyStatusBeforeHold,
+    ...taskData
+  } = task;
+  const status = validTaskStatuses.has(task.status)
+    ? task.status
+    : legacyOnHold
+      ? "on_hold"
+      : legacyCompleted
+        ? "completed"
+        : "open";
+  const normalizedTask = { ...taskData, status };
+
+  if (status === "on_hold") {
+    normalizedTask.statusBeforeHold = legacyStatusBeforeHold === "in_progress"
+      ? "in_progress"
+      : "open";
+  } else {
+    delete normalizedTask.statusBeforeHold;
+    normalizedTask.onHoldSince = null;
+  }
+
+  if (status !== "completed") normalizedTask.completedAt = null;
+  return normalizedTask;
+}
 
 function collapseRepeatingTasks(state) {
   if (!Array.isArray(state?.workspaces)) return state;
@@ -64,7 +92,8 @@ function collapseRepeatingTasks(state) {
     ...state,
     workspaces: state.workspaces.map((workspace) => {
       const currentTaskBySeries = new Map();
-      const tasks = Array.isArray(workspace.tasks) ? workspace.tasks : [];
+      const tasks = (Array.isArray(workspace.tasks) ? workspace.tasks : [])
+        .map(normalizeTaskStatus);
 
       tasks.forEach((task) => {
         const recurrence = task.recurrence;
@@ -76,7 +105,9 @@ function collapseRepeatingTasks(state) {
         if (
           !currentTask ||
           occurrence > currentOccurrence ||
-          (occurrence === currentOccurrence && currentTask.completed && !task.completed)
+          (occurrence === currentOccurrence &&
+            currentTask.status === "completed" &&
+            task.status !== "completed")
         ) {
           currentTaskBySeries.set(recurrence.seriesId, task);
         }
@@ -98,7 +129,7 @@ function completeTasks(tasks, taskIds, completedAt) {
 
   taskIds.forEach((taskId) => {
     const task = updatedTasks.find((item) => item.id === taskId);
-    if (!task || task.completed) return;
+    if (!task || task.status === "completed") return;
 
     const recurrence = task.recurrence;
     let updatedRecurrence = recurrence;
@@ -120,11 +151,11 @@ function completeTasks(tasks, taskIds, completedAt) {
       item.id === taskId
         ? {
             ...item,
-            completed: true,
+            status: "completed",
             completedAt,
             pinned: false,
-            onHold: false,
             onHoldSince: null,
+            statusBeforeHold: null,
             ...(updatedRecurrence && { recurrence: updatedRecurrence }),
           }
         : item
@@ -183,7 +214,7 @@ function taskReducer(state, action) {
           tasks: [
             {
               id: action.payload.id || Date.now().toString(),
-              completed: false,
+              status: "open",
               createdAt: new Date().toISOString(),
               ...action.payload,
             },
@@ -273,7 +304,7 @@ function taskReducer(state, action) {
         tasks: workspace.tasks.map((task) => {
           const recurrence = task.recurrence;
           if (
-            !task.completed ||
+            task.status !== "completed" ||
             !recurrence?.seriesId ||
             !recurrence.nextDueAt ||
             (recurrence.frequency === "custom" && recurrence.remainingRepeats <= 0)
@@ -293,11 +324,11 @@ function taskReducer(state, action) {
           changed = true;
           return {
             ...task,
-            completed: false,
+            status: "open",
             completedAt: null,
             dueDate: dueDate.toISOString(),
-            onHold: false,
             onHoldSince: null,
+            statusBeforeHold: null,
             recurrence: {
               ...recurrence,
               occurrence: (recurrence.occurrence || 1) + 1,
@@ -333,7 +364,7 @@ function taskReducer(state, action) {
         ...state,
         workspaces: updateWorkspace((workspace) => ({
           ...workspace,
-          tasks: workspace.tasks.filter((task) => !task.completed),
+          tasks: workspace.tasks.filter((task) => task.status !== "completed"),
         })),
       };
 
@@ -371,8 +402,8 @@ function taskReducer(state, action) {
         ...state,
         workspaces: updateWorkspace((workspace) => {
           const task = workspace.tasks.find((item) => item.id === action.payload);
-          if (!task || task.completed) return workspace;
-          if (!task.pinned && workspace.tasks.filter((item) => item.pinned && !item.completed).length >= 3) {
+          if (!task || task.status === "completed") return workspace;
+          if (!task.pinned && workspace.tasks.filter((item) => item.pinned && item.status !== "completed").length >= 3) {
             return workspace;
           }
           return {
@@ -384,23 +415,70 @@ function taskReducer(state, action) {
         }),
       };
 
+    case "SET_TASK_STATUS": {
+      const { id, status } = action.payload;
+      if (!validTaskStatuses.has(status)) return state;
+
+      if (status === "completed") {
+        return {
+          ...state,
+          workspaces: updateWorkspace((workspace) => ({
+            ...workspace,
+            tasks: completeTasks(workspace.tasks, [id], new Date().toISOString()),
+          })),
+        };
+      }
+
+      return {
+        ...state,
+        workspaces: updateWorkspace((workspace) => ({
+          ...workspace,
+          tasks: workspace.tasks.map((task) => {
+            if (task.id !== id) return task;
+            if (status === "on_hold") {
+              return {
+                ...task,
+                status,
+                statusBeforeHold: task.status === "in_progress"
+                  ? "in_progress"
+                  : task.status === "on_hold"
+                    ? task.statusBeforeHold || "open"
+                    : "open",
+                onHoldSince: task.status === "on_hold"
+                  ? task.onHoldSince
+                  : new Date().toISOString(),
+                completedAt: null,
+              };
+            }
+            return {
+              ...task,
+              status,
+              statusBeforeHold: null,
+              onHoldSince: null,
+              completedAt: null,
+            };
+          }),
+        })),
+      };
+    }
+
     case "TOGGLE_TASK":
       return {
         ...state,
         workspaces: updateWorkspace((workspace) => {
           const task = workspace.tasks.find((item) => item.id === action.payload);
           if (!task) return workspace;
-          if (task.completed) {
+          if (task.status === "completed") {
             return {
               ...workspace,
               tasks: workspace.tasks.map((item) =>
                 item.id === action.payload
                   ? {
                       ...item,
-                      completed: false,
+                      status: "open",
                       completedAt: null,
-                      onHold: false,
                       onHoldSince: null,
+                      statusBeforeHold: null,
                     }
                   : item
               ),
@@ -419,11 +497,20 @@ function taskReducer(state, action) {
         workspaces: updateWorkspace((workspace) => ({
           ...workspace,
           tasks: workspace.tasks.map((task) =>
-            task.id === action.payload && !task.completed
+            task.id === action.payload && task.status !== "completed"
               ? {
                   ...task,
-                  onHold: !task.onHold,
-                  onHoldSince: task.onHold ? null : new Date().toISOString(),
+                  status: task.status === "on_hold"
+                    ? task.statusBeforeHold || "open"
+                    : "on_hold",
+                  statusBeforeHold: task.status === "on_hold"
+                    ? null
+                    : task.status === "in_progress"
+                      ? "in_progress"
+                      : "open",
+                  onHoldSince: task.status === "on_hold"
+                    ? null
+                    : new Date().toISOString(),
                 }
               : task
           ),

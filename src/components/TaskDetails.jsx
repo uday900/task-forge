@@ -28,6 +28,13 @@ const priorityConfig = {
   },
 };
 
+const taskStatusConfig = {
+  open: { label: 'Open', className: 'bg-slate-500/15 text-slate-300' },
+  in_progress: { label: 'In Progress', className: 'bg-blue-500/15 text-blue-300' },
+  on_hold: { label: 'On Hold', className: 'bg-amber-500/15 text-amber-300' },
+  completed: { label: 'Completed', className: 'bg-green-500/15 text-green-300' },
+};
+
 export default function TaskDetails({ task, onClose, onEdit }) {
   const { currentWorkspace, state, dispatch } = useTasks();
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
@@ -60,8 +67,9 @@ export default function TaskDetails({ task, onClose, onEdit }) {
 
   const priority =
     priorityConfig[task.priority] || priorityConfig.medium;
+  const taskStatus = taskStatusConfig[task.status] || taskStatusConfig.open;
   const taskGroup = currentWorkspace?.groups?.find((group) => group.id === task.groupId);
-  const pinnedCount = currentWorkspace?.tasks?.filter((item) => item.pinned && !item.completed).length || 0;
+  const pinnedCount = currentWorkspace?.tasks?.filter((item) => item.pinned && item.status !== 'completed').length || 0;
   const canPin = task.pinned || pinnedCount < 3;
   const recurrence = task.recurrence;
   const recurrenceLabel = recurrence?.seriesId && recurrence.frequency === 'custom'
@@ -140,17 +148,9 @@ export default function TaskDetails({ task, onClose, onEdit }) {
             {task.title}
           </h2>
 
-          {task.onHold && (
-            <span className="rounded-full bg-amber-500/15 px-3 py-1 text-xs font-medium text-amber-400">
-              On hold
-            </span>
-          )}
-
-          {task.completed && (
-            <span className="rounded-full bg-green-500/20 px-3 py-1 text-xs font-medium text-green-400">
-              ✓ Completed
-            </span>
-          )}
+          <span className={`rounded-full px-3 py-1 text-xs font-medium ${taskStatus.className}`}>
+            {taskStatus.label}
+          </span>
         </div>
       </div>
 
@@ -240,6 +240,27 @@ export default function TaskDetails({ task, onClose, onEdit }) {
 
       {/* Metadata Grid */}
       <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-2">
+        {/* Status */}
+        <div className="rounded-2xl bg-slate-800/50 p-4">
+          <label htmlFor="task-status" className="mb-2 block text-xs uppercase tracking-wide text-slate-400">
+            Status
+          </label>
+          <select
+            id="task-status"
+            value={task.status}
+            onChange={(event) => dispatch({
+              type: 'SET_TASK_STATUS',
+              payload: { id: task.id, status: event.target.value },
+            })}
+            className="w-full rounded-xl bg-slate-800 px-3 py-2 text-sm text-white outline-none focus:ring-2 focus:ring-blue-500"
+          >
+            <option value="open">Open</option>
+            <option value="in_progress">In Progress</option>
+            <option value="on_hold">On Hold</option>
+            <option value="completed">Completed</option>
+          </select>
+        </div>
+
         {/* Priority */}
         <div className="rounded-2xl bg-slate-800/50 p-4">
           <p className="mb-2 text-xs uppercase tracking-wide text-slate-400">
@@ -319,7 +340,7 @@ export default function TaskDetails({ task, onClose, onEdit }) {
       </div>
 
       {/* Actions */}
-      {!task.completed && (
+      {task.status !== 'completed' && (
         <button
           type="button"
           disabled={!canPin}
@@ -330,21 +351,21 @@ export default function TaskDetails({ task, onClose, onEdit }) {
         </button>
       )}
 
-      {!task.completed && (
+      {task.status !== 'completed' && (
         <button
           type="button"
           onClick={() => dispatch({ type: 'TOGGLE_TASK_HOLD', payload: task.id })}
           className={`mb-4 w-full rounded-2xl py-3 font-semibold transition-colors ${
-            task.onHold
+            task.status === 'on_hold'
               ? 'bg-slate-800 text-slate-200 hover:bg-slate-700'
               : 'bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
           }`}
         >
-          {task.onHold ? 'Resume task' : 'Put task on hold'}
+          {task.status === 'on_hold' ? 'Resume task' : 'Put task on hold'}
         </button>
       )}
 
-      {!task.completed && (
+      {task.status !== 'completed' && (
         <button
           type="button"
           onClick={() => dispatch({ type: 'TOGGLE_TASK', payload: task.id })}

@@ -22,6 +22,13 @@ const priorityConfig = {
   },
 };
 
+const statusConfig = {
+  open: { label: 'Open', className: 'bg-slate-500/10 text-slate-300' },
+  in_progress: { label: 'In Progress', className: 'bg-blue-500/10 text-blue-300' },
+  on_hold: { label: 'On Hold', className: 'bg-amber-500/10 text-amber-300' },
+  completed: { label: 'Completed', className: 'bg-green-500/10 text-green-300' },
+};
+
 export default function TaskCard({
   task,
   overdueLabel,
@@ -30,15 +37,16 @@ export default function TaskCard({
   onSelectTask,
 }) {
   const { currentWorkspace, dispatch } = useTasks();
-  const [localCompleted, setLocalCompleted] = useState(task.completed);
+  const isCompleted = task.status === 'completed';
+  const [localCompleted, setLocalCompleted] = useState(isCompleted);
   const [isRemoving, setIsRemoving] = useState(false);
   const [contextMenu, setContextMenu] = useState(null);
   const removeTimeout = useRef(null);
   const contextMenuRef = useRef(null);
 
   useEffect(() => {
-    setLocalCompleted(task.completed);
-  }, [task.completed]);
+    setLocalCompleted(isCompleted);
+  }, [isCompleted]);
 
   useEffect(() => {
     return () => {
@@ -74,7 +82,7 @@ export default function TaskCard({
     priorityConfig[task.priority] || priorityConfig.medium;
 
   const handleTaskClick = () => {
-    if (selectionMode && !task.completed) {
+    if (selectionMode && !isCompleted) {
       onSelectTask?.(task.id);
       return;
     }
@@ -113,8 +121,9 @@ export default function TaskCard({
     }
   };
 
-  const pinnedCount = currentWorkspace?.tasks?.filter((item) => item.pinned && !item.completed).length || 0;
+  const pinnedCount = currentWorkspace?.tasks?.filter((item) => item.pinned && item.status !== 'completed').length || 0;
   const canPin = task.pinned || pinnedCount < 3;
+  const taskStatus = statusConfig[task.status] || statusConfig.open;
   const dateLabel = task.dueDate
     ? new Date(task.dueDate).toLocaleString([], {
         year: 'numeric',
@@ -158,7 +167,7 @@ export default function TaskCard({
         bg-sky-700/10
         ${selected ? 'ring-2 ring-blue-400 bg-blue-500/10' : ''}
         ${isRemoving ? 'translate-x-6 opacity-0 scale-95' : ''}
-        ${task.completed ? 'translate-x-2 opacity-70 grayscale-[.18] hover:bg-sky-700/10' : 'hover:bg-sky-700/20'}
+        ${isCompleted ? 'translate-x-2 opacity-70 grayscale-[.18] hover:bg-sky-700/10' : 'hover:bg-sky-700/20'}
       `}
       onClick={handleTaskClick}
       onContextMenu={openContextMenu}
@@ -180,7 +189,7 @@ export default function TaskCard({
       <button
         onClick={(e) => {
           e.stopPropagation();
-          if (selectionMode && !task.completed) {
+          if (selectionMode && !isCompleted) {
             onSelectTask?.(task.id);
             return;
           }
@@ -210,7 +219,7 @@ export default function TaskCard({
           ${localCompleted ? 'border-blue-500 bg-blue-500 text-white scale-105' : 'border-slate-500 hover:border-slate-300 hover:scale-110'}
         `}
       >
-        {selectionMode && !task.completed && selected ? (
+        {selectionMode && !isCompleted && selected ? (
           <span className="text-sm font-bold text-white">✓</span>
         ) : localCompleted ? (
           <svg
@@ -232,7 +241,7 @@ export default function TaskCard({
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
-          {task.pinned && !task.completed && (
+          {task.pinned && !isCompleted && (
             <span className="text-amber-400" title="Pinned task" aria-label="Pinned task">📌</span>
           )}
           <p
@@ -241,7 +250,7 @@ export default function TaskCard({
             leading-5
             truncate
             ${
-              task.completed
+              isCompleted
                 ? "line-through text-slate-500 opacity-80"
                 : "text-slate-300"
             }
@@ -264,6 +273,12 @@ export default function TaskCard({
             </span>
           )}
 
+          { taskStatus?.label != 'Open' && (
+            <span className={`rounded-full px-2 py-0.5 font-medium ${taskStatus.className}`}>
+              {taskStatus.label}
+            </span>
+          )}
+
           {subtasks.length > 0 && (
             <span>
               {completedSubtasks}/{subtasks.length} {subtasks.length === 1 ? 'subtask' : 'subtasks'}
@@ -276,7 +291,7 @@ export default function TaskCard({
             </span>
           )}
 
-          {task.onHold && holdDate && (
+          {task.status === 'on_hold' && holdDate && (
             <span className="font-medium text-amber-400">
               On hold since {holdDate.toLocaleDateString()}
             </span>
@@ -315,7 +330,7 @@ export default function TaskCard({
           onClick={(event) => event.stopPropagation()}
           onContextMenu={(event) => event.preventDefault()}
         >
-          {!task.completed && (
+          {!isCompleted && (
             <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm text-white hover:bg-slate-700" onClick={() => handleMenuAction('select')}>
               Select
             </button>
@@ -323,12 +338,12 @@ export default function TaskCard({
           <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm text-white hover:bg-slate-700" onClick={() => handleMenuAction('edit')}>
             Edit
           </button>
-          {!task.completed && (
+          {!isCompleted && (
             <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm text-white hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50" disabled={!canPin} onClick={() => handleMenuAction('pin')}>
               {task.pinned ? 'Unpin task' : canPin ? 'Pin task' : 'Pin limit reached'}
             </button>
           )}
-          {!task.completed && (
+          {!isCompleted && (
             <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm text-white hover:bg-slate-700" onClick={() => handleMenuAction('complete')}>
               Mark as completed
             </button>

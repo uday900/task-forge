@@ -10,6 +10,7 @@ export default function MainContent() {
   const [search, setSearch] = useState('');
   const [filterAssignees, setFilterAssignees] = useState([]);
   const [filterPriorities, setFilterPriorities] = useState([]);
+  const [filterStatuses, setFilterStatuses] = useState([]);
   const [sortOrder, setSortOrder] = useState('newest');
   const [showCompleted, setShowCompleted] = useState(false);
   const [showOverdue, setShowOverdue] = useState(true);
@@ -38,6 +39,7 @@ export default function MainContent() {
       );
     })
     .filter((task) => filterAssignees.length === 0 || filterAssignees.includes(task.assignedTo))
+    .filter((task) => filterStatuses.length === 0 || filterStatuses.includes(task.status))
     .filter((task) => {
       if (!selectedGroupId) return true;
       if (selectedGroupId === 'ungrouped') return !task.groupId;
@@ -58,16 +60,18 @@ export default function MainContent() {
   });
 
   const overdueTasks = sortedTasks.filter(
-    (task) => task.dueDate && new Date(task.dueDate) < now && !task.completed && !task.onHold
+    (task) => task.dueDate && new Date(task.dueDate) < now &&
+      task.status !== 'completed' && task.status !== 'on_hold'
   );
 
   const upcomingTasks = sortedTasks.filter(
-    (task) => !task.completed && !task.onHold && (!task.dueDate || new Date(task.dueDate) >= now)
+    (task) => task.status !== 'completed' && task.status !== 'on_hold' &&
+      (!task.dueDate || new Date(task.dueDate) >= now)
   );
 
-  const onHoldTasks = sortedTasks.filter((task) => !task.completed && task.onHold);
-  const completedTasks = sortedTasks.filter((task) => task.completed);
-  const pinnedTasks = sortedTasks.filter((task) => task.pinned && !task.completed);
+  const onHoldTasks = sortedTasks.filter((task) => task.status === 'on_hold');
+  const completedTasks = sortedTasks.filter((task) => task.status === 'completed');
+  const pinnedTasks = sortedTasks.filter((task) => task.pinned && task.status !== 'completed');
 
   const toggleSelectedTask = (taskId) => {
     setSelectionMode(true);
@@ -78,7 +82,7 @@ export default function MainContent() {
     );
   };
 
-  const allOpenTaskIds = tasks.filter((task) => !task.completed).map((task) => task.id);
+  const allOpenTaskIds = tasks.filter((task) => task.status !== 'completed').map((task) => task.id);
   const allOpenTasksSelected = allOpenTaskIds.length > 0 &&
     allOpenTaskIds.every((id) => selectedTaskIds.includes(id));
 
@@ -159,10 +163,19 @@ export default function MainContent() {
     );
   };
 
+  const toggleStatusFilter = (status) => {
+    setFilterStatuses((prev) =>
+      prev.includes(status)
+        ? prev.filter((value) => value !== status)
+        : [...prev, status]
+    );
+  };
+
   const clearAllFilters = () => {
     setSearch('');
     setFilterAssignees([]);
     setFilterPriorities([]);
+    setFilterStatuses([]);
   };
 
   return (
@@ -269,9 +282,9 @@ export default function MainContent() {
                 onClick={() => setShowFilters(!showFilters)}
               >
                 Filters
-                {(filterPriorities.length > 0 || filterAssignees.length > 0) && (
+                {(filterPriorities.length > 0 || filterAssignees.length > 0 || filterStatuses.length > 0) && (
                   <span className="ml-2 rounded-full bg-blue-500 px-2 py-0.5 text-xs">
-                    {filterPriorities.length + filterAssignees.length}
+                    {filterPriorities.length + filterAssignees.length + filterStatuses.length}
                   </span>
                 )}
               </button>
@@ -291,6 +304,29 @@ export default function MainContent() {
                         onClick={() => togglePriorityFilter(priority)}
                       >
                         {priority}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Status */}
+                  <h3 className="mb-2 text-sm font-semibold">Status</h3>
+                  <div className="mb-4 flex flex-wrap gap-2">
+                    {[
+                      { value: 'open', label: 'Open' },
+                      { value: 'in_progress', label: 'In Progress' },
+                      { value: 'on_hold', label: 'On Hold' },
+                      { value: 'completed', label: 'Completed' },
+                    ].map((status) => (
+                      <button
+                        key={status.value}
+                        className={`rounded-lg px-3 py-2 text-xs rounded-button ${
+                          filterStatuses.includes(status.value)
+                            ? 'bg-blue-500 text-white'
+                            : 'bg-slate-700'
+                        }`}
+                        onClick={() => toggleStatusFilter(status.value)}
+                      >
+                        {status.label}
                       </button>
                     ))}
                   </div>
@@ -362,7 +398,7 @@ export default function MainContent() {
           </div>
 
           {/* Selected Filter Chips */}
-          {(filterPriorities.length > 0 || filterAssignees.length > 0) && (
+          {(filterPriorities.length > 0 || filterAssignees.length > 0 || filterStatuses.length > 0) && (
             <div className="mt-3 flex flex-wrap gap-2">
               {filterPriorities.map((priority) => (
                 <span
@@ -387,6 +423,24 @@ export default function MainContent() {
                       {onLeave && ' (On leave)'}
                     </span>
                     <button onClick={() => toggleAssigneeFilter(id)}>✕</button>
+                  </span>
+                );
+              })}
+
+              {filterStatuses.map((status) => {
+                const labels = {
+                  open: 'Open',
+                  in_progress: 'In Progress',
+                  on_hold: 'On Hold',
+                  completed: 'Completed',
+                };
+                return (
+                  <span
+                    key={status}
+                    className="flex items-center gap-1 rounded-full bg-slate-700 px-3 py-1 text-xs"
+                  >
+                    {labels[status]}
+                    <button onClick={() => toggleStatusFilter(status)}>✕</button>
                   </span>
                 );
               })}
