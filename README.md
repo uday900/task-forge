@@ -2,7 +2,7 @@
 
 TaskForge is a React + Vite task management app for teams and individual workflows. Organize work across workspaces, track task priorities and due dates, and manage team assignments and availability.
 
-**Author:** Uday Kiran darla - udaykirandarla2002@gmail.com
+**Author:** Uday Kiran — Full stack developer
 
 For the full feature catalogue, interaction flows, data model, and architecture, see the [TaskForge project guide](./overview).
 
@@ -25,7 +25,7 @@ For the full feature catalogue, interaction flows, data model, and architecture,
 
 ## Dashboard preview
 
-![TaskForge dark dashboard showing team members, overdue tasks, and multiple task priorities](./public/demo-dashboard-dark.png)
+![TaskForge dark dashboard showing workspace navigation, task metrics, and overdue, upcoming, on-hold, and completed task lists](./public/demo-dashboard-dark.png)
 
 The screenshot uses sample team and task data.
 
