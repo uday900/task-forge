@@ -11,7 +11,7 @@ export default function TaskForm({ onClose, task }) {
   const [form, setForm] = useState({
     title: task?.title || '',
     description: task?.description || '',
-    priority: task?.priority || 'medium',
+    priority: task?.priority || currentWorkspace?.defaultPriority || 'medium',
     deadline: toLocalDateTimeValue(task?.dueDate),
     assignee: task?.assignedTo || '',
     groupId: task
@@ -109,7 +109,7 @@ export default function TaskForm({ onClose, task }) {
       setForm({
         title: '',
         description: '',
-        priority: 'medium',
+        priority: currentWorkspace?.defaultPriority || 'medium',
         deadline: '',
         assignee: '',
         groupId: '',

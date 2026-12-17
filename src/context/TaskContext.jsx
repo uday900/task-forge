@@ -34,6 +34,8 @@ const initialState = {
       id: "default",
       name: "Development",
       teamEnabled: false,
+      defaultPriority: "medium",
+      defaultTaskView: "list",
       team: [
       ],
       tasks: [
@@ -562,6 +564,15 @@ function taskReducer(state, action) {
         })),
       };
 
+    case "SET_WORKSPACE_PREFERENCES":
+      return {
+        ...state,
+        workspaces: updateWorkspace((workspace) => ({
+          ...workspace,
+          ...action.payload,
+        })),
+      };
+
     case "ADD_WORKSPACE":
       const newWorkspaceId = Date.now().toString();
       return {
@@ -572,6 +583,8 @@ function taskReducer(state, action) {
             id: newWorkspaceId,
             name: action.payload.name,
             teamEnabled: false,
+            defaultPriority: "medium",
+            defaultTaskView: "list",
             team: [],
             groups: [],
             tasks: [],

@@ -5,9 +5,10 @@ Need one more option to backup to cloud, & sync
 Whenever network is available after 24hrs(from prev back-up): 
 Application should send automatic back-up to cloud (public available google drive, or Gmail)
 
+- Imporove light theme overall
+
 Desktop App:
 - hide editing or system default options (file, edit, view on top)
-- Improve dark theme UI overall
 - Add new workspace is not working
 
 Tasks:

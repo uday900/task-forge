@@ -29,6 +29,7 @@ export default function MainContent() {
   const tasks = currentWorkspace?.tasks || [];
   const assignees = currentWorkspace?.team || [];
   const teamEnabled = Boolean(currentWorkspace?.teamEnabled);
+  const useKanbanView = currentWorkspace?.defaultTaskView === 'kanban';
   const selectedGroupId = state.selectedGroupId ?? null;
   const activeGroup = currentWorkspace?.groups?.find((group) => group.id === selectedGroupId);
   const activeViewLabel = selectedGroupId === 'ungrouped'
@@ -481,6 +482,38 @@ export default function MainContent() {
           </section>
         )}
 
+        {useKanbanView ? (
+          <section aria-label="Tasks by status" className="task-kanban-board">
+            {[
+              { status: 'open', label: 'Open' },
+              { status: 'in_progress', label: 'In Progress' },
+              { status: 'on_hold', label: 'On Hold' },
+              { status: 'completed', label: 'Completed' },
+            ].map((column) => {
+              const columnTasks = sortedTasks.filter(
+                (task) => task.status === column.status && !task.pinned
+              );
+              return (
+                <div key={column.status} className="task-kanban-column">
+                  <div className="task-kanban-column-heading">
+                    <h2>{column.label}</h2>
+                    <span>{columnTasks.length}</span>
+                  </div>
+                  <div className="task-kanban-column-tasks">
+                    {columnTasks.length ? (
+                      columnTasks.map((task) =>
+                        renderTaskCard(task, getOverdueDays(task.dueDate))
+                      )
+                    ) : (
+                      <p>No tasks</p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </section>
+        ) : (
+          <>
         {overdueTasks.filter((task) => !task.pinned).length > 0 && (
           <section className="rounded-xl bg-slate-900">
             <button
@@ -608,6 +641,8 @@ export default function MainContent() {
             </div>
           )}
         </section>
+          </>
+        )}
         
       </div>
 

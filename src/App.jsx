@@ -3,6 +3,7 @@ import { useTasks } from './context/TaskContext';
 import Sidebar from './components/Sidebar';
 import Dashboard from './pages/Dashboard';
 import Settings from './pages/Settings';
+import Team from './pages/Team';
 import UserSetupModal from './components/UserSetupModal';
 import TaskModal from './components/TaskModal';
 
@@ -22,6 +23,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<Dashboard />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="/team" element={<Team />} />
               <Route path="*" element={<Dashboard />} />
             </Routes>
           </div>

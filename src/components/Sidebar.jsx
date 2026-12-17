@@ -1,18 +1,42 @@
 ﻿import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import Avatar from './Avatar';
 import { useTasks } from '../context/TaskContext';
 import { isMemberOnLeave } from '../utils/leaveUtils';
 
+const MIN_SIDEBAR_WIDTH = 240;
+const MAX_SIDEBAR_WIDTH = 440;
+const DEFAULT_SIDEBAR_WIDTH = 280;
+
+function clampSidebarWidth(width) {
+  return Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, width));
+}
+
+function loadSidebarWidth() {
+  try {
+    const storedWidth = Number(window.localStorage.getItem('taskforge-sidebar-width'));
+    return Number.isFinite(storedWidth) && storedWidth > 0
+      ? clampSidebarWidth(storedWidth)
+      : DEFAULT_SIDEBAR_WIDTH;
+  } catch (error) {
+    console.error('Failed to load sidebar width', error);
+    return DEFAULT_SIDEBAR_WIDTH;
+  }
+}
+
 export default function Sidebar() {
   const { state, currentWorkspace, dispatch } = useTasks();
+  const location = useLocation();
   const [showGroupForm, setShowGroupForm] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [editingGroupId, setEditingGroupId] = useState(null);
   const [editedGroupName, setEditedGroupName] = useState('');
   const [groupMenu, setGroupMenu] = useState(null);
   const [showWorkspaceMenu, setShowWorkspaceMenu] = useState(false);
+  const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
+  const sidebarWidthRef = useRef(sidebarWidth);
+  const isResizingSidebarRef = useRef(false);
   const groupMenuRef = useRef(null);
   const workspaceMenuRef = useRef(null);
   const tasks = currentWorkspace?.tasks || [];
@@ -20,12 +44,58 @@ export default function Sidebar() {
   const user = state.user;
   const team = currentWorkspace?.team || [];
   const teamEnabled = currentWorkspace?.teamEnabled;
-  const teamWithTaskCounts = team
-    .map((member) => ({
-      ...member,
-      taskCount: tasks.filter((task) => task.assignedTo === member.id && task.status !== 'completed').length,
-    }))
-    .sort((a, b) => b.taskCount - a.taskCount);
+  const onLeaveCount = team.filter((member) => isMemberOnLeave(member)).length;
+
+  useEffect(() => () => {
+    document.body.classList.remove('sidebar-resizing');
+  }, []);
+
+  const updateSidebarWidth = (width) => {
+    const clampedWidth = clampSidebarWidth(width);
+    sidebarWidthRef.current = clampedWidth;
+    setSidebarWidth(clampedWidth);
+    return clampedWidth;
+  };
+
+  const persistSidebarWidth = (width) => {
+    try {
+      window.localStorage.setItem('taskforge-sidebar-width', String(width));
+    } catch (error) {
+      console.error('Failed to save sidebar width', error);
+    }
+  };
+
+  const finishSidebarResize = () => {
+    if (!isResizingSidebarRef.current) return;
+    isResizingSidebarRef.current = false;
+    document.body.classList.remove('sidebar-resizing');
+    persistSidebarWidth(sidebarWidthRef.current);
+  };
+
+  const handleSidebarResizeStart = (event) => {
+    event.preventDefault();
+    isResizingSidebarRef.current = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    document.body.classList.add('sidebar-resizing');
+  };
+
+  const handleSidebarResizeMove = (event) => {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    updateSidebarWidth(event.clientX);
+  };
+
+  const handleSidebarResizeKeyDown = (event) => {
+    let nextWidth;
+    if (event.key === 'ArrowLeft') nextWidth = sidebarWidth - 16;
+    else if (event.key === 'ArrowRight') nextWidth = sidebarWidth + 16;
+    else if (event.key === 'Home') nextWidth = MIN_SIDEBAR_WIDTH;
+    else if (event.key === 'End') nextWidth = MAX_SIDEBAR_WIDTH;
+    else return;
+
+    event.preventDefault();
+    const updatedWidth = updateSidebarWidth(nextWidth);
+    persistSidebarWidth(updatedWidth);
+  };
 
   const importantCount = tasks.filter(
     (task) => (task.priority === 'high' || task.priority === 'urgent') && task.status !== 'completed'
@@ -123,11 +193,14 @@ export default function Sidebar() {
   const selectedMenuGroup = groups.find((group) => group.id === groupMenu?.id);
 
   return (
-    <aside className="w-[280px] min-w-[240px] max-w-[360px] flex h-screen flex-col bg-slate-900 border-r border-slate-800 text-white">
-      <div className="hover-scroll-area overflow-y-auto flex-1 px-3 py-4 space-y-6">
-        <div className="mb-4 ">
+    <aside
+      className="sidebar-shell flex h-screen flex-col bg-slate-900 border-r border-slate-800 text-white"
+      style={{ width: sidebarWidth, minWidth: sidebarWidth, flexBasis: sidebarWidth }}
+    >
+      <div className="sidebar-scroll hover-scroll-area overflow-y-auto flex-1 px-3 py-4">
+        <div className="sidebar-brand">
           <Link to="/" className="flex items-center gap-3 text-decoration-none">
-            <img src="/app-logo.png" alt="TaskForge logo" className="h-14 w-14 rounded-xl object-cover" />
+            <img src="/app-logo.png" alt="TaskForge logo" className="h-10 w-10 rounded-xl object-cover" />
             <span className="text-lg font-semibold text-white">TaskForge</span>
           </Link>
         </div>
@@ -224,9 +297,45 @@ export default function Sidebar() {
           </div>
         </div>
 
-        <div className="rounded-xl bg-slate-800 p-3">
+        <nav className="sidebar-views" aria-label="Views">
+          <p className="sidebar-section-label">Views</p>
+          <Link
+            to="/"
+            onClick={() => dispatch({ type: 'SET_ACTIVE_GROUP', payload: null })}
+            aria-current={location.pathname === '/' ? 'page' : undefined}
+            className={`sidebar-view-link ${location.pathname === '/' ? 'is-active' : ''}`}
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <rect x="4" y="4" width="6" height="6" rx="1" />
+              <rect x="14" y="4" width="6" height="6" rx="1" />
+              <rect x="4" y="14" width="6" height="6" rx="1" />
+              <rect x="14" y="14" width="6" height="6" rx="1" />
+            </svg>
+            <span>Dashboard</span>
+          </Link>
+
+          {teamEnabled && (
+            <Link
+              to="/team"
+              aria-current={location.pathname === '/team' ? 'page' : undefined}
+              className={`sidebar-view-link sidebar-team-view ${location.pathname === '/team' ? 'is-active' : ''}`}
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3.5" y="5" width="17" height="16" rx="2" />
+                <path d="M8 3v4m8-4v4M3.5 10h17M8 14h3m-3 3h6" />
+              </svg>
+              <span className="sidebar-view-copy">
+                <span>Team &amp; Leave</span>
+                <small>{team.length} members { onLeaveCount > 0 && <span className="text-red-400"> · {onLeaveCount} away</span> }</small>
+              </span>
+              <span className="sidebar-team-badge">Team View</span>
+            </Link>
+          )}
+        </nav>
+
+        <div className="sidebar-projects">
           <div className="mb-2 flex items-center justify-between">
-            <p className="font-semibold">Projects</p>
+            <p className="sidebar-section-label">Projects</p>
             <button
               type="button"
               onClick={() => setShowGroupForm((visible) => !visible)}
@@ -367,34 +476,44 @@ export default function Sidebar() {
           document.body
         )}
 
-        {teamEnabled && (
-          <div className="rounded-xl p-3 bg-slate-800">
-            <p className="text-lg font-semibold mb-2">Team details</p>
-
-            <div className="space-y-4">
-              {team.length === 0 && (
-                <p className="text-sm text-slate-400">No team members yet.</p>
-              )}
-              {teamWithTaskCounts.map((member) => {
-                const onLeave = isMemberOnLeave(member);
-                return (
-                  <div key={member.id} className="flex justify-between items-center">
-                    <div className="flex items-center gap-3">
-                      <Avatar name={member.name} />
-                      <div>
-                        <span className={onLeave ? 'text-rose-400' : ''}>{member.name}</span>
-                        {onLeave && <div className="text-xs font-medium text-rose-400">On leave</div>}
-                      </div>
-                    </div>
-                    <span>{member.taskCount}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
       </div>
 
+      <div className="sidebar-account">
+        <Link
+          to="/settings"
+          aria-current={location.pathname === '/settings' ? 'page' : undefined}
+          className={`sidebar-settings-link ${location.pathname === '/settings' ? 'is-active' : ''}`}
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z" />
+            <path d="m19.4 15 .1.1a1.7 1.7 0 1 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 1 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 1 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 1 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 1 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 1 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 1 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 1 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z" />
+          </svg>
+          <span>Settings</span>
+        </Link>
+        <div className="sidebar-user">
+          <Avatar name={user?.name || 'Guest User'} size="sm" />
+          <span className="sidebar-user-copy">
+            <span>{user?.name || 'Guest User'}</span>
+            <small>{user?.role || 'Developer'}</small>
+          </span>
+        </div>
+      </div>
+      <div
+        className="sidebar-resize-handle"
+        role="separator"
+        aria-label="Resize sidebar"
+        aria-orientation="vertical"
+        aria-valuemin={MIN_SIDEBAR_WIDTH}
+        aria-valuemax={MAX_SIDEBAR_WIDTH}
+        aria-valuenow={sidebarWidth}
+        tabIndex={0}
+        onPointerDown={handleSidebarResizeStart}
+        onPointerMove={handleSidebarResizeMove}
+        onPointerUp={finishSidebarResize}
+        onPointerCancel={finishSidebarResize}
+        onLostPointerCapture={finishSidebarResize}
+        onKeyDown={handleSidebarResizeKeyDown}
+      />
     </aside>
   );
 }

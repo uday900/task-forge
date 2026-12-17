@@ -81,7 +81,7 @@ function ProfileMenu() {
 
 // The header is a shared layout slot; prop-types is not a direct project dependency.
 // eslint-disable-next-line react/prop-types
-export default function AppHeader({ viewLabel, children }) {
+export default function AppHeader({ viewLabel, children, actionsAfterAddTask }) {
   const { currentWorkspace, dispatch } = useTasks();
 
   return (
@@ -107,6 +107,7 @@ export default function AppHeader({ viewLabel, children }) {
             </svg>
             Add Task
           </button>
+          {actionsAfterAddTask}
           <ProfileMenu />
         </div>
       </div>
