@@ -191,7 +191,7 @@ export default function Settings() {
   };
 
   return (
-    <main className="flex-1 h-screen overflow-y-auto bg-slate-950 text-white px-6 py-6">
+    <main className="hover-scroll-area flex-1 h-screen overflow-y-auto bg-slate-950 text-white px-6 py-6">
 
       <div className="rounded-3xl bg-gradient-to-r from-blue-600/20 to-indigo-600/20 border-2 border-blue-500/50 p-6">
         <div className="flex items-center justify-between">

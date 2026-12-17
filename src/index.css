@@ -1,5 +1,60 @@
 @import "tailwindcss";
 
+.hover-menu-trigger {
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+.hover-menu-parent:hover .hover-menu-trigger {
+    visibility: visible;
+    opacity: 1;
+}
+
+.task-card-priority {
+    transition: margin-right 0.15s ease;
+}
+
+.task-card:hover .task-card-priority {
+    margin-right: 2rem;
+}
+
+.project-group-count {
+    transition: opacity 0.15s ease;
+}
+
+.project-group-row:hover .project-group-count {
+    visibility: hidden;
+    opacity: 0;
+}
+
+.hover-scroll-area {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+    scrollbar-gutter: stable;
+}
+
+.hover-scroll-area::-webkit-scrollbar {
+    width: 8px;
+}
+
+.hover-scroll-area::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.hover-scroll-area::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background-color: transparent;
+}
+
+.hover-scroll-area:hover {
+    scrollbar-color: #475569 transparent;
+}
+
+.hover-scroll-area:hover::-webkit-scrollbar-thumb {
+    background-color: #475569;
+}
+
 .filter-button {
     border-radius: 10%; /* Fully rounded */
     font-size: 0.875rem; /* Small text */

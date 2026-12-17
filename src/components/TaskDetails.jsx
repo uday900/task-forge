@@ -60,6 +60,7 @@ export default function TaskDetails({ task, onClose, onEdit }) {
 
   const priority =
     priorityConfig[task.priority] || priorityConfig.medium;
+  const taskGroup = currentWorkspace?.groups?.find((group) => group.id === task.groupId);
   const pinnedCount = currentWorkspace?.tasks?.filter((item) => item.pinned && !item.completed).length || 0;
   const canPin = task.pinned || pinnedCount < 3;
   const recurrence = task.recurrence;
@@ -273,6 +274,13 @@ export default function TaskDetails({ task, onClose, onEdit }) {
           <p className="text-slate-200">
             {formattedDueDate}
           </p>
+        </div>
+
+        <div className="rounded-2xl bg-slate-800/50 p-4">
+          <p className="mb-2 text-xs uppercase tracking-wide text-slate-400">
+            Project
+          </p>
+          <p className="text-slate-200">{taskGroup?.name || 'Ungrouped'}</p>
         </div>
 
         {/* Assigned To */}

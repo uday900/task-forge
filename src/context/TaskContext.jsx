@@ -23,6 +23,7 @@ const initialState = {
   // user: { id: "self", name: "Uday Kiran", email: "uday@darla.com" },
   user: null,
   selectedWorkspaceId: "default",
+  selectedGroupId: null,
   theme: "dark",
   showTaskModal: false,
   selectedTaskId: null,
@@ -484,6 +485,7 @@ function taskReducer(state, action) {
             name: action.payload.name,
             teamEnabled: false,
             team: [],
+            groups: [],
             tasks: [],
           },
         ],
@@ -494,6 +496,53 @@ function taskReducer(state, action) {
       return {
         ...state,
         selectedWorkspaceId: action.payload,
+        selectedGroupId: null,
+      };
+
+    case "SET_ACTIVE_GROUP":
+      return {
+        ...state,
+        selectedGroupId: action.payload,
+      };
+
+    case "ADD_GROUP":
+      return {
+        ...state,
+        selectedGroupId: action.payload.id,
+        workspaces: updateWorkspace((workspace) => ({
+          ...workspace,
+          groups: [...(workspace.groups || []), action.payload],
+        })),
+      };
+
+    case "UPDATE_GROUP":
+      return {
+        ...state,
+        workspaces: updateWorkspace((workspace) => ({
+          ...workspace,
+          groups: (workspace.groups || []).map((group) =>
+            group.id === action.payload.id
+              ? { ...group, name: action.payload.name }
+              : group
+          ),
+        })),
+      };
+
+    case "DELETE_GROUP":
+      return {
+        ...state,
+        selectedGroupId: state.selectedGroupId === action.payload
+          ? null
+          : state.selectedGroupId,
+        workspaces: updateWorkspace((workspace) => ({
+          ...workspace,
+          groups: (workspace.groups || []).filter(
+            (group) => group.id !== action.payload
+          ),
+          tasks: workspace.tasks.map((task) =>
+            task.groupId === action.payload ? { ...task, groupId: null } : task
+          ),
+        })),
       };
 
     case "ADD_TEAM_MEMBER":

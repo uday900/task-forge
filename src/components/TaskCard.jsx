@@ -126,6 +126,7 @@ export default function TaskCard({
     : null;
   const subtasks = Array.isArray(task.subtasks) ? task.subtasks : [];
   const completedSubtasks = subtasks.filter((subtask) => subtask.completed).length;
+  const taskGroup = currentWorkspace?.groups?.find((group) => group.id === task.groupId);
   const recurrence = task.recurrence?.seriesId ? task.recurrence : null;
   const repeatLabel = recurrence?.frequency === 'daily'
     ? `Repeats daily at ${recurrence.time}`
@@ -142,6 +143,8 @@ export default function TaskCard({
       className={`
         relative
         group
+        task-card
+        hover-menu-parent
         flex
         items-start
         gap-3
@@ -160,6 +163,20 @@ export default function TaskCard({
       onClick={handleTaskClick}
       onContextMenu={openContextMenu}
     >
+      <button
+        type="button"
+        aria-label="Task options"
+        title="Task options"
+        onClick={openContextMenu}
+        className="task-card-options hover-menu-trigger absolute right-2 top-2 z-10 rounded-md p-1 text-slate-400 hover:bg-slate-700 hover:text-white"
+      >
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor">
+          <circle cx="12" cy="5" r="1.8" />
+          <circle cx="12" cy="12" r="1.8" />
+          <circle cx="12" cy="19" r="1.8" />
+        </svg>
+      </button>
+
       <button
         onClick={(e) => {
           e.stopPropagation();
@@ -241,6 +258,12 @@ export default function TaskCard({
             <span title={task.description}>{task.description.slice(0, 10)}{task.description.length > 10 ? '…' : ''}</span>
           ) : null}
 
+          {taskGroup && (
+            <span className="rounded-full bg-violet-500/10 px-2 py-0.5 font-medium text-violet-300">
+              {taskGroup.name}
+            </span>
+          )}
+
           {subtasks.length > 0 && (
             <span>
               {completedSubtasks}/{subtasks.length} {subtasks.length === 1 ? 'subtask' : 'subtasks'}
@@ -269,7 +292,7 @@ export default function TaskCard({
         </div>
       </div>
 
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="task-card-priority flex items-center gap-1 shrink-0">
         <span
           className={`
             h-2

@@ -5,6 +5,7 @@ import { getFirstRecurrenceDate, toLocalDateTimeValue } from '../utils/recurrenc
 export default function TaskForm({ onClose, task }) {
   const { currentWorkspace, dispatch, state } = useTasks();
   const team = currentWorkspace?.team || [];
+  const groups = currentWorkspace?.groups || [];
   const defaultEffectiveAt = toLocalDateTimeValue(new Date());
 
   const [form, setForm] = useState({
@@ -13,6 +14,11 @@ export default function TaskForm({ onClose, task }) {
     priority: task?.priority || 'medium',
     deadline: toLocalDateTimeValue(task?.dueDate),
     assignee: task?.assignedTo || '',
+    groupId: task
+      ? task.groupId || ''
+      : state.selectedGroupId && state.selectedGroupId !== 'ungrouped'
+        ? state.selectedGroupId
+        : '',
     repeatFrequency: task?.recurrence?.frequency || 'none',
     repeatInterval: task?.recurrence?.interval || 2,
     repeatTime: task?.recurrence?.time || '00:00',
@@ -78,6 +84,7 @@ export default function TaskForm({ onClose, task }) {
           priority: form.priority,
           dueDate: form.deadline || null,
           assignedTo: form.assignee || null,
+          groupId: form.groupId || null,
           recurrence,
         },
       });
@@ -92,6 +99,7 @@ export default function TaskForm({ onClose, task }) {
           priority: form.priority,
           dueDate: form.deadline ? new Date(form.deadline).toISOString() : null,
           assignedTo: form.assignee || null,
+          groupId: form.groupId || null,
           ...(recurrence && { recurrence }),
         },
       });
@@ -104,6 +112,7 @@ export default function TaskForm({ onClose, task }) {
         priority: 'medium',
         deadline: '',
         assignee: '',
+        groupId: '',
         repeatFrequency: 'none',
         repeatInterval: 2,
         repeatTime: '00:00',
@@ -236,6 +245,21 @@ export default function TaskForm({ onClose, task }) {
           value={form.deadline}
           onChange={(e) => setForm({ ...form, deadline: e.target.value })}
         />
+      </div>
+
+      {/* Project */}
+      <div className="mb-2">
+        <label className="block text-sm text-slate-400 mb-2">Project</label>
+        <select
+          className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-white outline-none"
+          value={form.groupId}
+          onChange={(event) => setForm({ ...form, groupId: event.target.value })}
+        >
+          <option value="">Ungrouped</option>
+          {groups.map((group) => (
+            <option key={group.id} value={group.id}>{group.name}</option>
+          ))}
+        </select>
       </div>
 
       {/* Assignee */}
