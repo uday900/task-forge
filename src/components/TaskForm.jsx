@@ -128,40 +128,33 @@ export default function TaskForm({ onClose, task }) {
   const isEditMode = !!task;
 
   return (
-    <div className="bg-slate-900 rounded-3xl p-8 relative">
-      {/* Close Button */}
-      <button
-        type="button"
-        onClick={onClose}
-        className="absolute top-4 right-4 w-10 h-10 rounded-full bg-red-500 hover:bg-red-600 flex items-center justify-center text-white font-bold text-xl transition-colors"
-        aria-label="Close"
-      >
-        ✕
-      </button>
+    <div className="task-form">
+      <header className="task-form-header">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="task-form-workspace">{currentWorkspace?.name || 'Workspace'}</span>
+          <h2>{isEditMode ? 'Edit Task' : 'New Task'}</h2>
+        </div>
+        <div className="flex shrink-0 items-center gap-4">
+          <span className="task-form-escape-hint">Press <kbd>Esc</kbd> to close</span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="task-form-close"
+            aria-label="Close task form"
+          >
+            ×
+          </button>
+        </div>
+      </header>
 
-      <h2 className="text-3xl font-bold text-white mb-6">
-        {isEditMode ? 'Edit Task' : 'Create Task'}
-      </h2>
-
-      <form onSubmit={handleSubmit}>
+      <form className="task-form-fields" onSubmit={handleSubmit}>
         {/* Title */}
-        <div className="mb-2">
-          <label className="block text-sm text-slate-400 mb-2">
-            Task Title *
-          </label>
+        <div className="task-form-title-field">
+          <label htmlFor="task-title" className="sr-only">Task title (required)</label>
           <input
-            placeholder="Enter task title"
-            className="
-          w-full
-          rounded-2xl
-          bg-slate-800
-          px-3
-          py-2
-          text-white
-          outline-none
-          focus:ring-2
-          focus:ring-blue-500
-        "
+            id="task-title"
+            placeholder="Task title (e.g., Audit API rate limiter thresholds)"
+            className="w-full rounded-2xl bg-slate-800 px-3 py-2 text-white outline-none focus:ring-2 focus:ring-blue-500"
             value={form.title}
             onChange={(e) => {
               setForm({ ...form, title: e.target.value });
@@ -175,46 +168,24 @@ export default function TaskForm({ onClose, task }) {
         </div>
 
       {/* Description */}
-      <div className="mb-2">
-        <label className="block text-sm text-slate-400 mb-2">
-          Description
-        </label>
+      <div className="task-form-description-field">
+        <label htmlFor="task-description" className="sr-only">Description</label>
         <textarea
+          id="task-description"
           rows={4}
-          placeholder="Describe your task..."
-          className="
-        w-full
-        rounded-2xl
-        bg-slate-800
-        px-3
-        py-2
-        text-white
-        outline-none
-        resize-none
-        focus:ring-2
-        focus:ring-blue-500
-      "
+          placeholder="Add execution notes, acceptance criteria, or technical context..."
+          className="w-full rounded-2xl bg-slate-800 px-3 py-2 text-white outline-none resize-none focus:ring-2 focus:ring-blue-500"
           value={form.description}
           onChange={(e) => setForm({ ...form, description: e.target.value })}
         />
       </div>
 
       {/* Priority */}
-      <div className="mb-2">
-        <label className="block text-sm text-slate-400 mb-2">
-          Priority
-        </label>
-
+      <div className="task-form-meta-field">
+        <label htmlFor="task-priority">Priority:</label>
         <select
-          className="
-        w-full
-        rounded-2xl
-        bg-slate-800
-        px-4
-        py-3
-        text-white
-        outline-none
-      "
+          id="task-priority"
+          className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-white outline-none"
           value={form.priority}
           onChange={(e) => setForm({ ...form, priority: e.target.value })}
         >
@@ -226,31 +197,22 @@ export default function TaskForm({ onClose, task }) {
       </div>
 
       {/* Due Date */}
-      <div className="mb-2">
-        <label className="block text-sm text-slate-400 mb-2">
-          Due Date
-        </label>
-
+      <div className="task-form-meta-field">
+        <label htmlFor="task-due-date">Due:</label>
         <input
+          id="task-due-date"
           type="datetime-local"
-          className="
-        w-full
-        rounded-2xl
-        bg-slate-800
-        px-4
-        py-3
-        text-white
-        outline-none
-      "
+          className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-white outline-none"
           value={form.deadline}
           onChange={(e) => setForm({ ...form, deadline: e.target.value })}
         />
       </div>
 
       {/* Project */}
-      <div className="mb-2">
-        <label className="block text-sm text-slate-400 mb-2">Project</label>
+      <div className="task-form-meta-field">
+        <label htmlFor="task-project">Project:</label>
         <select
+          id="task-project"
           className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-white outline-none"
           value={form.groupId}
           onChange={(event) => setForm({ ...form, groupId: event.target.value })}
@@ -264,21 +226,11 @@ export default function TaskForm({ onClose, task }) {
 
       {/* Assignee */}
       {currentWorkspace?.teamEnabled && team.length > 0 && (
-        <div className="mb-2">
-          <label className="block text-sm text-slate-400 mb-2">
-            Assign To
-          </label>
-
+        <div className="task-form-meta-field">
+          <label htmlFor="task-assignee">Assignee:</label>
           <select
-            className="
-          w-full
-          rounded-2xl
-          bg-slate-800
-          px-4
-          py-3
-          text-white
-          outline-none
-        "
+            id="task-assignee"
+            className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-white outline-none"
             value={form.assignee}
             onChange={(e) => setForm({ ...form, assignee: e.target.value })}
           >
@@ -294,10 +246,11 @@ export default function TaskForm({ onClose, task }) {
         </div>
       )}
 
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-2 block text-sm text-slate-400">Repeat</label>
+      <div className="task-form-repeat-section">
+          <div className="task-form-repeat-selector">
+            <label htmlFor="task-repeat-frequency">Schedule &amp; Recurrence</label>
             <select
+              id="task-repeat-frequency"
               className="w-full rounded-2xl bg-slate-800 px-4 py-3 text-white outline-none"
               value={form.repeatFrequency}
               onChange={(e) => setForm({ ...form, repeatFrequency: e.target.value })}
@@ -411,37 +364,18 @@ export default function TaskForm({ onClose, task }) {
         </div>
 
       {/* Actions */}
-      <div className="flex gap-3">
+      <div className="task-form-actions">
         <button
           type="button"
           onClick={onClose}
-          className="
-        flex-1
-        rounded-2xl
-        bg-slate-800
-        py-3
-        font-medium
-        text-slate-300
-        hover:bg-slate-700
-      "
+          className="task-form-cancel"
         >
           Cancel
         </button>
 
         <button
           type="submit"
-          className="
-        flex-1
-        rounded-2xl
-        bg-blue-500
-        py-3
-        font-semibold
-        text-white
-        shadow-lg
-        shadow-blue-500/20
-        hover:bg-blue-400
-        transition-all
-      "
+          className="task-form-submit"
         >
           {isEditMode ? 'Update Task' : 'Create Task'}
         </button>
