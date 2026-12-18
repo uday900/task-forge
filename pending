@@ -6,5 +6,8 @@ Whenever network is available after 24hrs(from prev back-up):
 Application should send automatic back-up to cloud (public available google drive, or Gmail)
 
 Desktop App:
-- hide editing or system default options (file, edit, view on top)
-- Add new workspace is not working
+- Manage attachemnts properly with proper view
+- Improve UI for delete task ranges
+- On hover edit icon overlaping group task count and improve UI 
+- Hide browser permissions on desktop app
+- Enable notifications default
