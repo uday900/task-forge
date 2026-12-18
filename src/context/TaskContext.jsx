@@ -46,8 +46,6 @@ const initialState = {
       team: [
       ],
       tasks: [
-        {
-}
       ],
     },
   ],

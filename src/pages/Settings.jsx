@@ -16,6 +16,9 @@ const priorityLabels = {
 
 export default function Settings() {
   const { state, currentWorkspace, dispatch } = useTasks();
+  const [showNewWorkspaceForm, setShowNewWorkspaceForm] = useState(false);
+  const [newWorkspaceName, setNewWorkspaceName] = useState('');
+  
   const {
     permission: notificationPermission,
     error: notificationError,
@@ -46,11 +49,29 @@ export default function Settings() {
     dispatch({ type: 'UPDATE_WORKSPACE', payload: editingWorkspaceName.trim() });
   };
 
+  const handleOpenCreateWorkspace = () => {
+  setNewWorkspaceName('');
+  setShowNewWorkspaceForm(true);
+};
+
+const handleCreateWorkspaceSubmit = (event) => {
+  event.preventDefault();
+  const name = newWorkspaceName.trim();
+  if (!name) return;
+
+  dispatch({ type: 'ADD_WORKSPACE', payload: { name } });
+  setNewWorkspaceName('');
+  setShowNewWorkspaceForm(false);
+};
+
   const handleCreateWorkspace = () => {
-    const name = window.prompt('New workspace name');
-    if (name?.trim()) {
-      dispatch({ type: 'ADD_WORKSPACE', payload: { name: name.trim() } });
-    }
+    setShowNewWorkspaceForm(true);
+    event.preventDefault();
+    const trimmed = newWorkspaceName.trim();
+    if (!trimmed) return;
+    dispatch({ type: 'ADD_WORKSPACE', payload: { name: trimmed } });
+    setNewWorkspaceName('');
+    setShowNewWorkspaceForm(false);
   };
 
   const handleDeleteWorkspace = () => {
@@ -521,11 +542,37 @@ export default function Settings() {
                       </button>
                     ))}
                   </div>
-                  <button type="button" className="settings-secondary-button" onClick={handleCreateWorkspace}>
+                  <button type="button" className="settings-secondary-button" onClick={handleOpenCreateWorkspace}>
                     <span aria-hidden="true">+</span>
                     Add Workspace
                   </button>
+                  
                 </div>
+                 {showNewWorkspaceForm && (
+  <form onSubmit={handleCreateWorkspaceSubmit} className="settings-name-control mt-3">
+    <input
+      type="text"
+      value={newWorkspaceName}
+      onChange={(event) => setNewWorkspaceName(event.target.value)}
+      placeholder="New workspace name"
+      aria-label="New workspace name"
+      autoFocus
+    />
+    <button type="submit" className="settings-primary-button">
+      Save
+    </button>
+    <button
+      type="button"
+      className="settings-secondary-button"
+      onClick={() => {
+        setShowNewWorkspaceForm(false);
+        setNewWorkspaceName('');
+      }}
+    >
+      Cancel
+    </button>
+  </form>
+)}
               </div>
 
               <div className="settings-data-portability">
@@ -586,6 +633,7 @@ export default function Settings() {
           aria-label="Import workspace backup"
         />
       </div>
+     
     </main>
   );
 }

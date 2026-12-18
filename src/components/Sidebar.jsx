@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router-dom';
 import Avatar from './Avatar';
 import { useTasks } from '../context/TaskContext';
 import { isMemberOnLeave } from '../utils/leaveUtils';
+import appLogo from '../assets/app_internal_logo.png';
 
 const MIN_SIDEBAR_WIDTH = 240;
 const MAX_SIDEBAR_WIDTH = 440;
@@ -200,7 +201,7 @@ export default function Sidebar() {
       <div className="sidebar-scroll hover-scroll-area overflow-y-auto flex-1 px-3 py-4">
         <div className="sidebar-brand">
           <Link to="/" className="flex items-center gap-3 text-decoration-none">
-            <img src="/app_internal_logo.png" alt="TaskForge logo" className="h-10 w-10 rounded-xl object-cover" />
+            <img src={appLogo} alt="TaskForge logo" className="h-10 w-10 rounded-xl object-cover" />
             <span className="text-lg font-semibold text-white">TaskForge</span>
           </Link>
         </div>

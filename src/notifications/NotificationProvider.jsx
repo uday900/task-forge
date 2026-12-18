@@ -17,6 +17,8 @@ import {
   getBrowserNotificationPermission,
   WebNotificationAdapter,
 } from './webNotificationAdapter';
+import { ElectronNotificationAdapter } from './electronNotificationAdapter';
+import { isDesktopApp } from '../platform/capabilities';
 
 const NotificationContext = createContext(null);
 const TOAST_TIMEOUT_MS = 3000;
@@ -117,14 +119,17 @@ function NotificationToasts({ toasts, onDismiss, onSnooze }) {
 }
 
 export function NotificationProvider({ children }) {
-  const { currentWorkspace, dispatch } = useTasks();
+  const { currentWorkspace, dispatch, state } = useTasks();
   const [toasts, setToasts] = useState([]);
-  const [permission, setPermission] = useState(getBrowserNotificationPermission);
+  const [permission, setPermission] = useState(() =>
+    isDesktopApp() ? 'granted' : getBrowserNotificationPermission()
+  );
   const [error, setError] = useState('');
   const adapterRef = useRef(null);
 
   if (!adapterRef.current) {
-    adapterRef.current = new WebNotificationAdapter({
+    const Adapter = isDesktopApp() ? ElectronNotificationAdapter : WebNotificationAdapter;
+    adapterRef.current = new Adapter({
       onToast: (event) => {
         setToasts((current) => [...current.filter((toast) => toast.id !== event.id), event].slice(-4));
       },
@@ -194,6 +199,52 @@ export function NotificationProvider({ children }) {
     });
     dismissToast(event.id);
   }, [currentWorkspace, dismissToast, dispatch]);
+
+  const handleDesktopNotificationAction = useCallback((action) => {
+    const event = action?.event;
+    const taskId = event?.taskId || (Array.isArray(event?.taskIds) ? event.taskIds[0] : null);
+    if (!event?.workspaceId || !taskId) return;
+    const workspace = state.workspaces.find((item) => item.id === event.workspaceId);
+    const task = workspace?.tasks?.find((item) => item.id === taskId);
+    if (!workspace || !task) return;
+
+    if (action.type === 'open-task') {
+      if (state.selectedWorkspaceId !== workspace.id) {
+        dispatch({ type: 'SET_ACTIVE_WORKSPACE', payload: workspace.id });
+      }
+      dispatch({ type: 'SELECT_TASK', payload: task.id });
+      return;
+    }
+
+    if (
+      action.type !== 'snooze' ||
+      !event.taskId ||
+      !event.canSnooze ||
+      (task.status && task.status !== 'open' && task.status !== 'in_progress') ||
+      (action.minutes !== 5 && action.minutes !== 10) ||
+      typeof event.occurrenceKey !== 'string'
+    ) {
+      return;
+    }
+
+    const notificationState = scheduleTaskSnooze({
+      firedState: normalizeNotificationState(workspace.notificationState),
+      workspaceId: workspace.id,
+      taskId: task.id,
+      occurrenceKey: event.occurrenceKey,
+      minutes: action.minutes,
+      now: new Date(),
+    });
+    dispatch({
+      type: 'SET_NOTIFICATION_STATE',
+      payload: { workspaceId: workspace.id, notificationState },
+    });
+  }, [dispatch, state.selectedWorkspaceId, state.workspaces]);
+
+  useEffect(() => {
+    if (!(adapter instanceof ElectronNotificationAdapter)) return undefined;
+    return adapter.subscribeActions(handleDesktopNotificationAction);
+  }, [adapter, handleDesktopNotificationAction]);
 
   const notify = useCallback((event) => adapter.notify(event), [adapter]);
 

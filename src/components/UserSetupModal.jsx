@@ -1,6 +1,7 @@
 ﻿import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTasks } from '../context/TaskContext';
+import appLogo from '../assets/app_internal_logo.png';
 
 export default function UserSetupModal() {
   const [name, setName] = useState('');
@@ -93,7 +94,7 @@ export default function UserSetupModal() {
         {/* Header */}
         <div className=" text-center">
           <img
-            src="/app_internal_logo.png"
+            src={appLogo}
             alt="TaskForge Logo"
             className="mx-auto h-30 object-cover"
           />

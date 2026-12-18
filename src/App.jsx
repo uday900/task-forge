@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { HashRouter, Routes, Route } from 'react-router-dom';
 import { useTasks } from './context/TaskContext';
 import Sidebar from './components/Sidebar';
 import Dashboard from './pages/Dashboard';
@@ -14,7 +14,7 @@ export default function App() {
   console.log('Current user:', user);
   const isLightTheme = state.theme === 'light';
   return (
-    <BrowserRouter>
+    <HashRouter>
       <NotificationProvider>
         <div className={`app-theme ${isLightTheme ? 'app-theme-light' : 'app-theme-dark'}`}>
           {(!user?.name || !user?.email || !user?.role) && <UserSetupModal />}
@@ -34,6 +34,6 @@ export default function App() {
           <TaskModal />
         </div>
       </NotificationProvider>
-    </BrowserRouter>
+    </HashRouter>
   );
 }

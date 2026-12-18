@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useTasks } from '../context/TaskContext';
+import DesktopAttachmentsSlot from '../features/attachments-desktop/DesktopAttachmentsSlot';
 
 const MAX_APP_DATA_CHARACTERS = 10 * 1024 * 1024;
 
@@ -169,6 +170,28 @@ export default function TaskDetails({ task, onClose, onEdit }) {
     updateTask({
       attachments: attachments.filter((attachment) => attachment.id !== attachmentId),
     });
+  };
+
+  const handleDesktopAttachmentsSelected = (newAttachments) => {
+    const updatedAttachments = [...attachments, ...newAttachments];
+    const nextState = {
+      ...state,
+      workspaces: state.workspaces.map((workspace) =>
+        workspace.id === currentWorkspace.id
+          ? {
+              ...workspace,
+              tasks: workspace.tasks.map((item) =>
+                item.id === task.id ? { ...item, attachments: updatedAttachments } : item
+              ),
+            }
+          : workspace
+      ),
+    };
+
+    if (JSON.stringify(nextState).length > MAX_APP_DATA_CHARACTERS) {
+      throw new Error('These files exceed the safe 4 MB app-data limit for browser storage.');
+    }
+    updateTask({ attachments: updatedAttachments });
   };
 
   const assignee =
@@ -548,6 +571,8 @@ export default function TaskDetails({ task, onClose, onEdit }) {
           <p className="task-details-attachment-note">
             Files are saved with this task and included in workspace backups.
           </p>
+
+          <DesktopAttachmentsSlot onAttachmentsSelected={handleDesktopAttachmentsSelected} />
 
           {attachmentError && (
             <p className="task-details-attachment-error" role="alert">{attachmentError}</p>

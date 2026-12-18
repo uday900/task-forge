@@ -59,13 +59,32 @@ Preview the production build locally:
 npm run preview
 ```
 
+## Desktop app
+
+Run the Electron app with the Vite development server:
+
+```bash
+npm run electron:dev
+```
+
+Build the renderer with relative asset paths and launch it in Electron:
+
+```bash
+npm run electron:build
+```
+
+Desktop notifications use the same active-workspace notification rules as the web app. Task data, theme selection, and attachments continue to use local storage and the existing JSON backup format.
+
 ## Folder Structure
 
 - `src/`
   - `components/` - reusable UI components like `Sidebar`, `TaskCard`, and `UserSetupModal`
   - `context/TaskContext.jsx` - app state management with reducer actions
+  - `features/attachments-desktop/` - desktop-only task attachment selection
+  - `platform/` - runtime capability detection
   - `pages/` - application pages such as `Dashboard` and `Settings`
   - `utils/` - helper utilities
+- `electron/` - Electron main process, preload bridge, and desktop icon
 - `public/` - static assets
 - `index.html` - application entry HTML
 - `vite.config.js` - Vite configuration
